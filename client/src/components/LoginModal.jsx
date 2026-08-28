@@ -10,7 +10,15 @@ export function LoginModal({ onClose }) {
   const handleLogin = (e) => {
     e.preventDefault();
     if (!userId) return;
-    const displayName = role === 'guard' ? `Guard ${userId}` : `Staff ${userId}`;
+
+    // Format display names dynamically based on selected role
+    let displayName = `Guard ${userId}`;
+    if (role === 'staff') {
+      displayName = `Staff ${userId}`;
+    } else if (role === 'super_admin') {
+      displayName = `Super Admin ${userId}`;
+    }
+
     login(role, userId, displayName);
     onClose();
   };
@@ -35,14 +43,15 @@ export function LoginModal({ onClose }) {
               style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid var(--border)', marginTop: '4px' }}
             >
               <option value="guard">Security Guard</option>
-              <option value="staff">AU JRC Staff / Admin</option>
+              <option value="staff">AU JRC Staff</option>
+              <option value="super_admin">⚡ Super Admin</option>
             </select>
           </div>
           <div>
             <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)' }}>ID Number</label>
             <input 
               type="text" 
-              placeholder="e.g., GUARD-101 or STAFF-202" 
+              placeholder="e.g., GUARD-101, STAFF-202, or ADMIN-01" 
               value={userId}
               onChange={(e) => setUserId(e.target.value)}
               required
