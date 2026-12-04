@@ -2,21 +2,31 @@
   'use strict';
 
   const STORAGE_KEY = 'aujrc_gate_logs_v1';
+  const STUDENT_DIRECTORY_KEY = 'aujrc_student_directory_v1';
   const ADMIN_SESSION_KEY = 'aujrc_admin_authenticated';
   const ADMIN_CREDENTIALS = { user: 'admin', pass: 'aujrc2026' };
 
+  const EMAILJS_CONFIG = {
+    publicKey: 'YOUR_PUBLIC_KEY',
+    serviceId: 'YOUR_SERVICE_ID',
+    templateId: 'YOUR_TEMPLATE_ID'
+  };
+
+  if (window.emailjs && EMAILJS_CONFIG.publicKey !== 'YOUR_PUBLIC_KEY') {
+    emailjs.init({ publicKey: EMAILJS_CONFIG.publicKey });
+  }
+
   let currentRole = 'Student';
   let logs = [];
+  let studentDirectory = {};
 
   function getTodayISO() {
-    const now = new Date();
-    const parts = new Intl.DateTimeFormat('en-CA', {
+    return new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Manila',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit'
-    }).format(now);
-    return parts;
+    }).format(new Date());
   }
 
   function getCurrentTimeManila() {
@@ -31,10 +41,7 @@
 
   function updateClock() {
     const now = new Date();
-    const timeEl = document.getElementById('liveTime');
-    const dateEl = document.getElementById('liveDate');
-
-    timeEl.textContent = new Intl.DateTimeFormat('en-US', {
+    document.getElementById('liveTime').textContent = new Intl.DateTimeFormat('en-US', {
       timeZone: 'Asia/Manila',
       hour: '2-digit',
       minute: '2-digit',
@@ -42,7 +49,7 @@
       hour12: true
     }).format(now);
 
-    dateEl.textContent = new Intl.DateTimeFormat('en-US', {
+    document.getElementById('liveDate').textContent = new Intl.DateTimeFormat('en-US', {
       timeZone: 'Asia/Manila',
       weekday: 'short',
       month: 'short',
@@ -61,6 +68,8 @@
         fullName: 'Armas, Russell Andrei M.',
         role: 'Student',
         details: 'Grade 11 - ICT 1A',
+        parentEmail: 'parent.armas@example.com',
+        emailStatus: 'Sent',
         timeIn: '07:14:22 AM',
         timeOut: null,
         status: 'INSIDE',
@@ -73,6 +82,8 @@
         fullName: 'Divinagracia, Baby Michal S.',
         role: 'Student',
         details: 'Grade 11 - ICT 1A',
+        parentEmail: 'parent.divinagracia@example.com',
+        emailStatus: 'Sent',
         timeIn: '07:18:05 AM',
         timeOut: null,
         status: 'INSIDE',
@@ -85,6 +96,8 @@
         fullName: 'Dela Cruz, Roberto P.',
         role: 'Faculty/Staff',
         details: 'SHS Computer Laboratory',
+        parentEmail: '',
+        emailStatus: 'N/A',
         timeIn: '06:55:10 AM',
         timeOut: null,
         status: 'INSIDE',
@@ -97,6 +110,8 @@
         fullName: 'Santos, Elena M.',
         role: 'Visitor',
         details: 'Registrar Inquiry (Registrar Office)',
+        parentEmail: '',
+        emailStatus: 'N/A',
         timeIn: '09:10:44 AM',
         timeOut: '10:05:19 AM',
         status: 'OUT',
@@ -105,23 +120,63 @@
     ];
   }
 
-  function loadLogs() {
+  function loadStorage() {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        logs = JSON.parse(saved);
-      } else {
-        logs = createSeedLogs();
-        saveLogs();
-      }
+      const savedLogs = localStorage.getItem(STORAGE_KEY);
+      logs = savedLogs ? JSON.parse(savedLogs) : createSeedLogs();
+      if (!savedLogs) saveLogs();
+
+      const savedDir = localStorage.getItem(STUDENT_DIRECTORY_KEY);
+      studentDirectory = savedDir
+        ? JSON.parse(savedDir)
+        : {
+            '2025-11042': {
+              fullName: 'Armas, Russell Andrei M.',
+              strandSection: 'Grade 11 - ICT 1A',
+              parentEmail: 'parent.armas@example.com'
+            },
+            '2025-11089': {
+              fullName: 'Divinagracia, Baby Michal S.',
+              strandSection: 'Grade 11 - ICT 1A',
+              parentEmail: 'parent.divinagracia@example.com'
+            }
+          };
+      if (!savedDir) saveDirectory();
     } catch (err) {
-      console.error('Failed to load gate logs:', err);
       logs = createSeedLogs();
     }
   }
 
   function saveLogs() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
+  }
+
+  function saveDirectory() {
+    localStorage.setItem(STUDENT_DIRECTORY_KEY, JSON.stringify(studentDirectory));
+  }
+
+  async function sendParentNotification(entry, actionLabel, logTime) {
+    if (!entry.parentEmail) return 'No Email';
+
+    if (!window.emailjs || EMAILJS_CONFIG.publicKey === 'YOUR_PUBLIC_KEY') {
+      return 'Simulated Sent';
+    }
+
+    try {
+      await emailjs.send(EMAILJS_CONFIG.serviceId, EMAILJS_CONFIG.templateId, {
+        to_email: entry.parentEmail,
+        student_name: entry.fullName,
+        student_id: entry.personId,
+        strand_section: entry.details,
+        action_label: actionLabel,
+        log_time: logTime,
+        log_date: entry.date,
+        campus_name: 'Arellano University - Jose Rizal Campus'
+      });
+      return 'Sent';
+    } catch (error) {
+      return 'Failed';
+    }
   }
 
   let toastTimer;
@@ -132,7 +187,7 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toast.classList.remove('show');
-    }, 3200);
+    }, 3400);
   }
 
   const tabTerminal = document.getElementById('tabTerminal');
@@ -192,19 +247,46 @@
     });
   });
 
+  personIdInput.addEventListener('blur', () => {
+    if (currentRole !== 'Student') return;
+    const idVal = personIdInput.value.trim().toUpperCase();
+    const record = studentDirectory[idVal];
+    if (record) {
+      const nameInput = document.getElementById('fullName');
+      const sectionInput = document.getElementById('strandSection');
+      const emailInput = document.getElementById('parentEmail');
+
+      if (!nameInput.value) nameInput.value = record.fullName;
+      if (!sectionInput.value) sectionInput.value = record.strandSection;
+      if (!emailInput.value) emailInput.value = record.parentEmail;
+    }
+  });
+
   const gateForm = document.getElementById('gateForm');
 
-  gateForm.addEventListener('submit', (e) => {
+  gateForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
     const personId = document.getElementById('personId').value.trim().toUpperCase();
     const actionType = document.getElementById('actionType').value;
     const fullName = document.getElementById('fullName').value.trim();
     const remarks = document.getElementById('remarks').value.trim();
+    const parentEmail = document.getElementById('parentEmail').value.trim();
+    const shouldNotify = document.getElementById('notifyParent').checked;
     const today = getTodayISO();
     const nowTime = getCurrentTimeManila();
 
     if (!personId || !fullName) return;
+
+    if (currentRole === 'Student') {
+      const strandSection = document.getElementById('strandSection').value.trim() || 'Student';
+      studentDirectory[personId] = {
+        fullName,
+        strandSection,
+        parentEmail: parentEmail || (studentDirectory[personId]?.parentEmail || '')
+      };
+      saveDirectory();
+    }
 
     if (actionType === 'OUT') {
       const openEntry = logs.find(
@@ -220,8 +302,15 @@
         if (remarks) {
           openEntry.remarks = openEntry.remarks ? `${openEntry.remarks} | ${remarks}` : remarks;
         }
+
+        if (openEntry.role === 'Student' && shouldNotify && openEntry.parentEmail) {
+          const emailRes = await sendParentNotification(openEntry, 'DEPARTED CAMPUS', nowTime);
+          openEntry.emailStatus = `${openEntry.emailStatus} / Out: ${emailRes}`;
+        }
+
         saveLogs();
         gateForm.reset();
+        document.getElementById('notifyParent').checked = true;
         renderAll();
         showToast(`Checked OUT: ${openEntry.fullName} at ${nowTime}`);
         return;
@@ -239,6 +328,10 @@
       details = target ? `${purpose} (${target})` : purpose;
     }
 
+    const resolvedEmail = currentRole === 'Student'
+      ? (parentEmail || studentDirectory[personId]?.parentEmail || '')
+      : '';
+
     const newEntry = {
       id: crypto.randomUUID(),
       date: today,
@@ -246,20 +339,37 @@
       fullName,
       role: currentRole,
       details,
+      parentEmail: resolvedEmail,
+      emailStatus: currentRole === 'Student' ? 'Pending' : 'N/A',
       timeIn: actionType === 'IN' ? nowTime : '-',
       timeOut: actionType === 'OUT' ? nowTime : null,
       status: actionType === 'IN' ? 'INSIDE' : 'OUT',
       remarks
     };
 
+    if (currentRole === 'Student') {
+      if (shouldNotify && resolvedEmail) {
+        const label = actionType === 'IN' ? 'ARRIVED AT SCHOOL' : 'LEFT SCHOOL';
+        newEntry.emailStatus = await sendParentNotification(newEntry, label, nowTime);
+      } else {
+        newEntry.emailStatus = resolvedEmail ? 'Skipped' : 'No Email';
+      }
+    }
+
     logs.unshift(newEntry);
     saveLogs();
     gateForm.reset();
+    document.getElementById('notifyParent').checked = true;
     renderAll();
+
+    const alertNote =
+      newEntry.emailStatus === 'Sent' || newEntry.emailStatus === 'Simulated Sent'
+        ? ` | Parent notified (${resolvedEmail})`
+        : '';
     showToast(
       actionType === 'IN'
-        ? `Checked IN: ${fullName} (${personId})`
-        : `Logged EXIT: ${fullName} (${personId})`
+        ? `Checked IN: ${fullName} (${personId})${alertNote}`
+        : `Logged EXIT: ${fullName} (${personId})${alertNote}`
     );
   });
 
@@ -296,12 +406,19 @@
     }
   });
 
-  function checkoutById(logId) {
+  async function checkoutById(logId) {
     const record = logs.find((item) => item.id === logId);
     if (!record || record.status === 'OUT') return;
 
-    record.timeOut = getCurrentTimeManila();
+    const nowTime = getCurrentTimeManila();
+    record.timeOut = nowTime;
     record.status = 'OUT';
+
+    if (record.role === 'Student' && record.parentEmail) {
+      const emailRes = await sendParentNotification(record, 'DEPARTED CAMPUS', nowTime);
+      record.emailStatus = `${record.emailStatus} / Out: ${emailRes}`;
+    }
+
     saveLogs();
     renderAll();
     showToast(`Checked OUT: ${record.fullName} at ${record.timeOut}`);
@@ -328,6 +445,11 @@
     feedEl.innerHTML = recent
       .map((item) => {
         const isInside = item.status === 'INSIDE';
+        const emailBadge =
+          item.role === 'Student'
+            ? `<span class="email-pill ${item.emailStatus === 'No Email' ? 'none' : ''}">${escapeHTML(item.emailStatus)}</span>`
+            : '';
+
         return `
           <div class="feed-item">
             <div class="feed-info">
@@ -335,6 +457,7 @@
               <span>${escapeHTML(item.role)} &bull; ${escapeHTML(item.details)} &bull; In: ${escapeHTML(item.timeIn)}${item.timeOut ? ` &bull; Out: ${escapeHTML(item.timeOut)}` : ''}</span>
             </div>
             <div class="feed-meta">
+              ${emailBadge}
               <span class="status-badge ${isInside ? 'in' : 'out'}">${isInside ? 'INSIDE' : 'OUT'}</span>
               ${isInside ? `<button type="button" class="mini-out-btn" data-checkout="${item.id}">Out</button>` : ''}
             </div>
@@ -424,6 +547,7 @@
         item.personId.toLowerCase().includes(query) ||
         item.fullName.toLowerCase().includes(query) ||
         item.details.toLowerCase().includes(query) ||
+        (item.parentEmail && item.parentEmail.toLowerCase().includes(query)) ||
         (item.remarks && item.remarks.toLowerCase().includes(query));
 
       const matchesRole = role === 'ALL' || item.role === role;
@@ -444,7 +568,9 @@
     document.getElementById('statVisitors').textContent = logs.filter(
       (l) => l.date === today && l.role === 'Visitor'
     ).length;
-    document.getElementById('statTotal').textContent = logs.length;
+    document.getElementById('statEmails').textContent = logs.filter(
+      (l) => l.emailStatus && (l.emailStatus.includes('Sent'))
+    ).length;
 
     const tbody = document.getElementById('adminTableBody');
     const filtered = getFilteredLogs();
@@ -452,7 +578,7 @@
     if (filtered.length === 0) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="9" style="text-align:center; padding: 1.5rem; color: #6b7280;">
+          <td colspan="10" style="text-align:center; padding: 1.5rem; color: #6b7280;">
             No matching gate log records found.
           </td>
         </tr>
@@ -472,6 +598,11 @@
             <td>${escapeHTML(item.details)}</td>
             <td>${escapeHTML(item.timeIn)}</td>
             <td>${item.timeOut ? escapeHTML(item.timeOut) : '&mdash;'}</td>
+            <td>
+              <span class="email-pill ${item.emailStatus === 'N/A' || item.emailStatus === 'No Email' ? 'none' : ''}">
+                ${escapeHTML(item.emailStatus || 'N/A')}
+              </span>
+            </td>
             <td>
               <span class="status-badge ${isInside ? 'in' : 'out'}">
                 ${isInside ? 'INSIDE CAMPUS' : 'CHECKED OUT'}
@@ -504,7 +635,19 @@
       return;
     }
 
-    const headers = ['Date', 'ID Number', 'Full Name', 'Role', 'Details', 'Time In', 'Time Out', 'Status', 'Remarks'];
+    const headers = [
+      'Date',
+      'ID Number',
+      'Full Name',
+      'Role',
+      'Details',
+      'Parent Email',
+      'Email Status',
+      'Time In',
+      'Time Out',
+      'Status',
+      'Remarks'
+    ];
     const csvLines = [
       headers.join(','),
       ...rows.map((r) =>
@@ -514,6 +657,8 @@
           r.fullName,
           r.role,
           r.details,
+          r.parentEmail || '',
+          r.emailStatus || 'N/A',
           r.timeIn,
           r.timeOut || '',
           r.status,
@@ -553,7 +698,7 @@
     }
   }
 
-  loadLogs();
+  loadStorage();
   updateClock();
   setInterval(updateClock, 1000);
   renderAll();
