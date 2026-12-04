@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AU-JRC Gate Pass & Campus Log System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-crest">AU</div>
+        <div class="brand-text">
+          <h1>Arellano University &ndash; Jose Rizal Campus</h1>
+          <p>Online Gate Pass &amp; Campus Security Log System</p>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="clock-box">
+          <div id="liveTime" class="time">--:--:-- --</div>
+          <div id="liveDate" class="date">Loading date...</div>
+        </div>
+        <nav class="nav-tabs" aria-label="Primary Views">
+          <button id="tabTerminal" class="nav-btn active" type="button">Gate Terminal</button>
+          <button id="tabAdmin" class="nav-btn" type="button">Admin Panel</button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <section id="viewTerminal" class="view active">
+      <div class="terminal-grid">
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Guard Gate Entry &amp; Exit</h2>
+              <p>Record student, faculty, or visitor movement</p>
+            </div>
+            <span class="badge-live">LIVE TERMINAL</span>
+          </div>
+
+          <div class="role-selector" role="group" aria-label="Select Role">
+            <button type="button" class="role-btn active" data-role="Student">Student</button>
+            <button type="button" class="role-btn" data-role="Faculty/Staff">Faculty / Staff</button>
+            <button type="button" class="role-btn" data-role="Visitor">Visitor</button>
+          </div>
+
+          <form id="gateForm" autocomplete="off">
+            <div class="form-row">
+              <div class="form-group">
+                <label id="idLabel" for="personId">Student ID Number *</label>
+                <input type="text" id="personId" placeholder="e.g., 2025-11042" required />
+              </div>
+
+              <div class="form-group">
+                <label for="actionType">Action *</label>
+                <select id="actionType">
+                  <option value="IN">TIME IN (Enter Campus)</option>
+                  <option value="OUT">TIME OUT (Exit Campus)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="fullName">Full Name *</label>
+              <input type="text" id="fullName" placeholder="Last Name, First Name M.I." required />
+            </div>
+
+            <div id="fieldStudent" class="form-group">
+              <label for="strandSection">Grade / Strand &amp; Section *</label>
+              <input type="text" id="strandSection" placeholder="e.g., Grade 11 - ICT 1A" />
+            </div>
+
+            <div id="fieldFaculty" class="form-group hidden">
+              <label for="department">Department / Office *</label>
+              <input type="text" id="department" placeholder="e.g., Senior High School Faculty" />
+            </div>
+
+            <div id="fieldVisitor" class="form-row hidden">
+              <div class="form-group">
+                <label for="visitPurpose">Purpose of Visit *</label>
+                <input type="text" id="visitPurpose" placeholder="e.g., Registrar / Parent Inquiry" />
+              </div>
+              <div class="form-group">
+                <label for="personToVisit">Office / Person to Visit</label>
+                <input type="text" id="personToVisit" placeholder="e.g., Principal's Office" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="remarks">Guard Remarks (Optional)</label>
+              <input type="text" id="remarks" placeholder="e.g., No ID - Temporary Pass #04, Late Entry" />
+            </div>
+
+            <button type="submit" class="btn-primary full-width">
+              Submit Gate Log Entry
+            </button>
+          </form>
+        </div>
+
+        <div class="side-stack">
+          <div class="card accent-gold">
+            <div class="card-header compact">
+              <div>
+                <h3>Express Check-Out</h3>
+                <p>Quickly log out someone currently inside</p>
+              </div>
+            </div>
+            <div class="quick-checkout-row">
+              <input type="text" id="quickOutInput" placeholder="Enter ID Number or Name..." />
+              <button type="button" id="quickOutBtn" class="btn-gold">Time Out</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Recent Gate Activity</h3>
+                <p>Latest 8 campus entries and exits</p>
+              </div>
+              <span id="insideCountPill" class="pill-blue">0 Inside</span>
+            </div>
+
+            <div id="recentFeed" class="feed-list"></div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <section id="viewAdmin" class="view">
+
+      <div id="adminLoginCard" class="login-wrapper">
+        <div class="card login-card">
+          <div class="login-crest">AU-JRC</div>
+          <h2>Admin Panel Access</h2>
+          <p class="muted">Authorized Campus Security &amp; Administration Only</p>
+
+          <form id="adminLoginForm">
+            <div class="form-group">
+              <label for="adminUser">Username</label>
+              <input type="text" id="adminUser" placeholder="Enter admin username" required />
+            </div>
+            <div class="form-group">
+              <label for="adminPass">Password</label>
+              <input type="password" id="adminPass" placeholder="Enter password" required />
+            </div>
+            <p id="loginError" class="error-text hidden">Invalid credentials. Try admin / aujrc2026</p>
+            <button type="submit" class="btn-primary full-width">Sign In to Dashboard</button>
+          </form>
+
+          <div class="demo-hint">
+            Default Credentials: <strong>admin</strong> / <strong>aujrc2026</strong>
+          </div>
+        </div>
+      </div>
+
+      <div id="adminDashboard" class="hidden">
+        <div class="admin-topbar">
+          <div>
+            <h2>Campus Gate Logs &amp; Occupancy Dashboard</h2>
+            <p>Monitor live headcount, filter historical logs, and export official reports</p>
+          </div>
+          <div class="admin-actions">
+            <button type="button" id="btnSeedDemo" class="btn-outline">Reset Demo Data</button>
+            <button type="button" id="btnExportCsv" class="btn-gold">Export CSV</button>
+            <button type="button" id="btnAdminLogout" class="btn-danger-outline">Lock Panel</button>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card blue">
+            <span class="stat-label">Currently Inside Campus</span>
+            <strong id="statInside" class="stat-value">0</strong>
+            <span class="stat-sub">Active unclosed entries</span>
+          </div>
+          <div class="stat-card gold">
+            <span class="stat-label">Students Logged Today</span>
+            <strong id="statStudents" class="stat-value">0</strong>
+            <span class="stat-sub">SHS / JHS / College</span>
+          </div>
+          <div class="stat-card navy">
+            <span class="stat-label">Visitors Today</span>
+            <strong id="statVisitors" class="stat-value">0</strong>
+            <span class="stat-sub">Guests &amp; Parents</span>
+          </div>
+          <div class="stat-card green">
+            <span class="stat-label">Total Logs Recorded</span>
+            <strong id="statTotal" class="stat-value">0</strong>
+            <span class="stat-sub">All stored records</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="filter-bar">
+            <input type="text" id="filterSearch" placeholder="Search by ID, Name, Section, or Purpose..." />
+            <select id="filterRole">
+              <option value="ALL">All Roles</option>
+              <option value="Student">Students</option>
+              <option value="Faculty/Staff">Faculty / Staff</option>
+              <option value="Visitor">Visitors</option>
+            </select>
+            <select id="filterStatus">
+              <option value="ALL">All Statuses</option>
+              <option value="INSIDE">Inside Campus</option>
+              <option value="OUT">Checked Out</option>
+            </select>
+            <input type="date" id="filterDate" title="Filter by Date" />
+            <button type="button" id="btnClearFilters" class="btn-outline">Clear</button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="log-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>ID / Pass #</th>
+                  <th>Full Name</th>
+                  <th>Role</th>
+                  <th>Details / Purpose</th>
+                  <th>Time In</th>
+                  <th>Time Out</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
