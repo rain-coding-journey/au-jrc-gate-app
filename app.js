@@ -8,9 +8,9 @@
   const CAMPUS_NAME = 'Arellano University - Jose Rizal Campus';
 
   const EMAILJS_CONFIG = {
-    publicKey: 'YOUR_EMAILJS_PUBLIC_KEY',
+    publicKey: 'mCxT33DoaVtGpxTMe',
     serviceId: 'service_8sqan6f',
-    templateId: 'YOUR_EMAILJS_TEMPLATE_ID'
+    templateId: 'template_6uxm9cn'
   };
 
   let currentRole = 'Student';
