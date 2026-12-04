@@ -7,9 +7,9 @@
   const ADMIN_CREDENTIALS = { user: 'admin', pass: 'aujrc2026' };
 
   const EMAILJS_CONFIG = {
-    publicKey: 'YOUR_PUBLIC_KEY',
-    serviceId: 'YOUR_SERVICE_ID',
-    templateId: 'YOUR_TEMPLATE_ID'
+    publicKey: 'mCxT33DoaVtGpxTMe',
+    serviceId: 'service_8sqan6f',
+    templateId: 'template_6uxm9cn'
   };
 
   if (window.emailjs && EMAILJS_CONFIG.publicKey !== 'YOUR_PUBLIC_KEY') {
