@@ -71,34 +71,16 @@
   }
 
   function getDefaultDirectory() {
-    return {
-      '2025-11042': {
-        studentId: '2025-11042',
-        fullName: 'Armas, Russell Andrei M.',
-        strandSection: 'Grade 11 - ICT 1A',
-        parentEmail: ''
-      },
-      '2025-11089': {
-        studentId: '2025-11089',
-        fullName: 'Divinagracia, Baby Michal S.',
-        strandSection: 'Grade 11 - ICT 1A',
-        parentEmail: ''
-      }
-    };
+    return {};
   }
 
   function loadDirectory() {
     try {
       const saved = localStorage.getItem(DIRECTORY_KEY);
-      if (saved) {
-        studentDirectory = JSON.parse(saved);
-      } else {
-        studentDirectory = getDefaultDirectory();
-        saveDirectory();
-      }
+      studentDirectory = saved ? JSON.parse(saved) : {};
     } catch (err) {
       console.error('Failed to load directory:', err);
-      studentDirectory = getDefaultDirectory();
+      studentDirectory = {};
     }
   }
 
@@ -120,61 +102,7 @@
   }
 
   function createSeedLogs() {
-    const today = getTodayISO();
-    return [
-      {
-        id: crypto.randomUUID(),
-        date: today,
-        personId: '2025-11042',
-        fullName: 'Armas, Russell Andrei M.',
-        role: 'Student',
-        details: 'Grade 11 - ICT 1A',
-        parentEmail: '',
-        timeIn: '07:14:22 AM',
-        timeOut: null,
-        status: 'INSIDE',
-        remarks: 'Regular Entry'
-      },
-      {
-        id: crypto.randomUUID(),
-        date: today,
-        personId: '2025-11089',
-        fullName: 'Divinagracia, Baby Michal S.',
-        role: 'Student',
-        details: 'Grade 11 - ICT 1A',
-        parentEmail: '',
-        timeIn: '07:18:05 AM',
-        timeOut: null,
-        status: 'INSIDE',
-        remarks: ''
-      },
-      {
-        id: crypto.randomUUID(),
-        date: today,
-        personId: 'FAC-0412',
-        fullName: 'Dela Cruz, Roberto P.',
-        role: 'Faculty/Staff',
-        details: 'SHS Computer Laboratory',
-        parentEmail: '',
-        timeIn: '06:55:10 AM',
-        timeOut: null,
-        status: 'INSIDE',
-        remarks: ''
-      },
-      {
-        id: crypto.randomUUID(),
-        date: today,
-        personId: 'VIS-001',
-        fullName: 'Santos, Elena M.',
-        role: 'Visitor',
-        details: 'Registrar Inquiry (Registrar Office)',
-        parentEmail: '',
-        timeIn: '09:10:44 AM',
-        timeOut: '10:05:19 AM',
-        status: 'OUT',
-        remarks: 'Visitor Pass #01 returned'
-      }
-    ];
+    return [];
   }
 
   function loadLogs() {
@@ -183,12 +111,12 @@
       if (saved) {
         logs = JSON.parse(saved);
       } else {
-        logs = createSeedLogs();
+        logs = [];
         saveLogs();
       }
     } catch (err) {
       console.error('Failed to load gate logs:', err);
-      logs = createSeedLogs();
+      logs = [];
     }
   }
 
