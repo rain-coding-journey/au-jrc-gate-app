@@ -1,849 +1,689 @@
-(() => {
-  'use strict';
+const SUPABASE_CONFIG = {
+  url: 'https://tnrxduizkeyxueuirvtv.supabase.co',
+  anonKey: 'sb_publishable_1RVOCCXZh7vDgWxRAnBhiQ_vkqmQ1hH'
+};
 
-  const STORAGE_KEY = 'aujrc_gate_logs_v1';
-  const DIRECTORY_KEY = 'aujrc_student_directory_v1';
-  const ADMIN_SESSION_KEY = 'aujrc_admin_authenticated';
-  const ADMIN_CREDENTIALS = { user: 'admin', pass: 'aujrc2026' };
-  const CAMPUS_NAME = 'Arellano University - Jose Rizal Campus';
+const supabaseClient =
+  window.supabase && SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey
+    ? window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey)
+    : null;
 
-  const EMAILJS_CONFIG = {
-    publicKey: 'mCxT33DoaVtGpxTMe',
-    serviceId: 'service_o8cch7q',
-    templateId: 'template_l7cyclg'
+const EVENTS_CACHE_KEY = 'aujrc_calendar_events_v1';
+const ANNOUNCEMENTS_CACHE_KEY = 'aujrc_calendar_announcements_v1';
+
+const ORGS = {
+  ALL: { name: 'All Organizations', bg: '#0b2545', color: '#ffffff' },
+  SSC: { name: 'Supreme Student Council', bg: '#1d4ed8', color: '#ffffff', icon: 'fa-user-graduate', defaultLogo: 'images/ssc-logo.png' },
+  ICT: { name: 'ICT Club', bg: '#0284c7', color: '#ffffff', icon: 'fa-laptop-code' },
+  FLAG: { name: 'Fight for LGBTQIA+’s Acceptance and Gender Equality (FLAG)', bg: '#7c3aed', color: '#ffffff', icon: 'fa-rainbow' },
+  HUMSSSOC: { name: 'Humanities and Social Sciences Society (HUMSSSOC)', bg: '#b45309', color: '#ffffff', icon: 'fa-book-open' },
+  JRAC: { name: 'Jose Rizal Athletic Club (JRAC)', bg: '#15803d', color: '#ffffff', icon: 'fa-medal' },
+  POS: { name: 'Pride of Stem (POS)', bg: '#0369a1', color: '#ffffff', icon: 'fa-flask' },
+  RCY: { name: 'Red Cross Youth (RCY - AUJRC)', bg: '#dc2626', color: '#ffffff', icon: 'fa-kit-medical' },
+  RPAG: { name: 'Rizal Performing Arts Guild (RPAG)', bg: '#9333ea', color: '#ffffff', icon: 'fa-masks-theater' },
+  RSSCT: { name: 'Rizal Senior Scouts (RSSCT)', bg: '#166534', color: '#ffffff', icon: 'fa-compass' },
+  SYEBM: { name: 'Society of Young Entrepreneurs and Businessmen (SYEBM)', bg: '#0f766e', color: '#ffffff', icon: 'fa-briefcase' },
+  TS: { name: 'The Standard (TS)', bg: '#1e3a8a', color: '#ffffff', icon: 'fa-newspaper' },
+  ACADEMES: { name: 'The Academes', bg: '#1d4ed8', color: '#ffffff', icon: 'fa-graduation-cap' },
+  USETS: { name: 'Unified Society of Tech-Voc Students (USETS)', bg: '#c2410c', color: '#ffffff', icon: 'fa-screwdriver-wrench' }
+};
+
+const DEFAULT_PARTICIPANTS = 'Open to all AU - Jose Rizal Campus Senior High & College Students';
+const DEFAULT_REQUIREMENTS = 'Valid AU Student ID';
+const DEFAULT_CONTACT = 'Student Affairs Office (sao@arellano.edu.ph)';
+
+let eventsData = [];
+let announcementsData = [];
+
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+const today = new Date();
+let currentYear = today.getFullYear();
+let currentMonth = today.getMonth();
+let activeOrgFilter = 'ALL';
+let currentViewMode = 'month';
+let isAdminLoggedIn = false;
+
+function mapRowToEvent(row) {
+  return {
+    id: Number(row.id),
+    title: row.title || '',
+    date: row.event_date || '',
+    time: row.event_time || '',
+    venue: row.venue || '',
+    org: row.org || 'SSC',
+    desc: row.description || '',
+    participants: row.participants || DEFAULT_PARTICIPANTS,
+    requirements: row.requirements || DEFAULT_REQUIREMENTS,
+    contactPerson: row.contact_person || DEFAULT_CONTACT,
+    logoUrl: row.logo_url || ''
+  };
+}
+
+function mapEventToRow(ev) {
+  return {
+    id: Number(ev.id),
+    title: ev.title,
+    event_date: ev.date,
+    event_time: ev.time,
+    venue: ev.venue,
+    org: ev.org,
+    description: ev.desc || '',
+    participants: ev.participants || DEFAULT_PARTICIPANTS,
+    requirements: ev.requirements || DEFAULT_REQUIREMENTS,
+    contact_person: ev.contactPerson || DEFAULT_CONTACT,
+    logo_url: ev.logoUrl || ''
+  };
+}
+
+function mapRowToAnnouncement(row) {
+  return {
+    id: Number(row.id),
+    title: row.title || '',
+    date: row.anc_date || '',
+    badge: row.badge || 'Notice',
+    content: row.content || ''
+  };
+}
+
+function mapAnnouncementToRow(anc) {
+  return {
+    id: Number(anc.id),
+    title: anc.title,
+    anc_date: anc.date,
+    badge: anc.badge,
+    content: anc.content
+  };
+}
+
+function saveLocalCache() {
+  try {
+    localStorage.setItem(EVENTS_CACHE_KEY, JSON.stringify(eventsData));
+    localStorage.setItem(ANNOUNCEMENTS_CACHE_KEY, JSON.stringify(announcementsData));
+  } catch (err) {
+    console.error('Local cache save error:', err);
+  }
+}
+
+function loadLocalCache() {
+  try {
+    const cachedEvents = JSON.parse(localStorage.getItem(EVENTS_CACHE_KEY) || '[]');
+    const cachedAnnouncements = JSON.parse(localStorage.getItem(ANNOUNCEMENTS_CACHE_KEY) || '[]');
+    if (Array.isArray(cachedEvents)) eventsData = cachedEvents.map(ev => ({ ...ev, id: Number(ev.id) }));
+    if (Array.isArray(cachedAnnouncements)) announcementsData = cachedAnnouncements.map(anc => ({ ...anc, id: Number(anc.id) }));
+  } catch (err) {
+    console.error('Local cache load error:', err);
+  }
+}
+
+function renderAllViews() {
+  renderCalendar();
+  renderUpcomingEvents();
+  renderEventsDirectory();
+  renderAnnouncements();
+}
+
+async function syncFromSupabase() {
+  if (!supabaseClient) return;
+
+  const [eventsRes, announcementsRes] = await Promise.all([
+    supabaseClient.from('calendar_events').select('*').order('id', { ascending: true }),
+    supabaseClient.from('calendar_announcements').select('*').order('id', { ascending: false })
+  ]);
+
+  if (!eventsRes.error && Array.isArray(eventsRes.data)) {
+    eventsData = eventsRes.data.map(mapRowToEvent);
+  } else if (eventsRes.error) {
+    console.error('Supabase events fetch error:', eventsRes.error);
+  }
+
+  if (!announcementsRes.error && Array.isArray(announcementsRes.data)) {
+    announcementsData = announcementsRes.data.map(mapRowToAnnouncement);
+  } else if (announcementsRes.error) {
+    console.error('Supabase announcements fetch error:', announcementsRes.error);
+  }
+
+  saveLocalCache();
+  renderAllViews();
+}
+
+function subscribeRealtime() {
+  if (!supabaseClient) return;
+
+  supabaseClient
+    .channel('aujrc-calendar-realtime')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_events' }, () => {
+      syncFromSupabase();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_announcements' }, () => {
+      syncFromSupabase();
+    })
+    .subscribe();
+}
+
+async function initCalendarApp() {
+  loadLocalCache();
+  populateOrgSelect();
+  renderOrgFilterChips();
+  renderAllViews();
+  await syncFromSupabase();
+  subscribeRealtime();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initCalendarApp);
+} else {
+  initCalendarApp();
+}
+
+function populateOrgSelect() {
+  const select = document.getElementById('evOrg');
+  if (!select) return;
+
+  select.innerHTML = Object.keys(ORGS)
+    .filter(key => key !== 'ALL')
+    .map(key => `<option value="${key}">${ORGS[key].name}</option>`)
+    .join('');
+}
+
+function switchTab(tabId, event) {
+  if (event) event.preventDefault();
+
+  document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(nav => nav.classList.remove('active'));
+
+  const targetTab = document.getElementById(`tab-${tabId}`);
+  if (targetTab) targetTab.classList.add('active');
+
+  const activeNav = Array.from(document.querySelectorAll('.nav-item')).find(el => el.textContent.toLowerCase() === tabId);
+  if (activeNav) activeNav.classList.add('active');
+}
+
+function renderOrgFilterChips() {
+  const container = document.getElementById('orgFilterChips');
+  if (!container) return;
+  container.innerHTML = '';
+
+  Object.keys(ORGS).forEach(key => {
+    const org = ORGS[key];
+    const chip = document.createElement('div');
+    chip.className = `chip ${activeOrgFilter === key ? 'active' : ''}`;
+    chip.innerHTML = `${org.icon ? `<i class="fa-solid ${org.icon}"></i>` : ''} ${org.name}`;
+    chip.onclick = () => {
+      activeOrgFilter = key;
+      renderOrgFilterChips();
+      renderCalendar();
+      renderUpcomingEvents();
+      renderEventsDirectory();
+    };
+    container.appendChild(chip);
+  });
+}
+
+function renderCalendar() {
+  const heading = document.getElementById('calendarMonthYear');
+  if (heading) {
+    heading.textContent = `${MONTHS[currentMonth]} ${currentYear}`;
+  }
+
+  if (currentViewMode === 'week') {
+    renderWeekGrid();
+  } else if (currentViewMode === 'list') {
+    renderListGrid();
+  } else {
+    renderMonthGrid();
+  }
+}
+
+function renderMonthGrid() {
+  const container = document.getElementById('monthViewContainer');
+  if (!container) return;
+
+  container.style.display = 'grid';
+  document.getElementById('weekViewContainer').style.display = 'none';
+  document.getElementById('listViewContainer').style.display = 'none';
+  container.innerHTML = '';
+
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  days.forEach(day => {
+    const div = document.createElement('div');
+    div.className = 'day-header';
+    div.innerText = day;
+    container.appendChild(div);
+  });
+
+  const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+  const totalDays = new Date(currentYear, currentMonth + 1, 0).getDate();
+  const prevMonthTotalDays = new Date(currentYear, currentMonth, 0).getDate();
+
+  for (let i = firstDay - 1; i >= 0; i--) {
+    const cell = createDayCell(prevMonthTotalDays - i, true);
+    container.appendChild(cell);
+  }
+
+  for (let day = 1; day <= totalDays; day++) {
+    const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const cell = createDayCell(day, false, dateStr);
+    container.appendChild(cell);
+  }
+
+  const totalCells = firstDay + totalDays;
+  const nextDays = (7 - (totalCells % 7)) % 7;
+  for (let i = 1; i <= nextDays; i++) {
+    const cell = createDayCell(i, true);
+    container.appendChild(cell);
+  }
+}
+
+function createDayCell(dayNum, isOtherMonth, dateStr = '') {
+  const cell = document.createElement('div');
+  cell.className = `calendar-day-cell ${isOtherMonth ? 'other-month' : ''}`;
+
+  const numSpan = document.createElement('span');
+  numSpan.className = 'day-number';
+  numSpan.innerText = dayNum;
+  cell.appendChild(numSpan);
+
+  if (!isOtherMonth) {
+    const dayEvents = eventsData.filter(ev => ev.date === dateStr && (activeOrgFilter === 'ALL' || ev.org === activeOrgFilter));
+    dayEvents.forEach(ev => {
+      const eventCard = createCalendarEventElement(ev, openEventModal);
+      cell.appendChild(eventCard);
+    });
+  }
+
+  return cell;
+}
+
+function renderWeekGrid() {
+  const container = document.getElementById('weekViewContainer');
+  if (!container) return;
+
+  container.style.display = 'block';
+  document.getElementById('monthViewContainer').style.display = 'none';
+  document.getElementById('listViewContainer').style.display = 'none';
+
+  const filtered = eventsData.filter(ev => activeOrgFilter === 'ALL' || ev.org === activeOrgFilter);
+  container.innerHTML = `
+    <div style="padding:20px; text-align:center;">
+      <h3>Week View Perspective (${MONTHS[currentMonth]} ${currentYear})</h3>
+      <p style="color: var(--text-muted); margin-top: 5px;">Displaying ${filtered.length} scheduled events for this filter.</p>
+    </div>
+  `;
+}
+
+function renderListGrid() {
+  const container = document.getElementById('listViewContainer');
+  if (!container) return;
+
+  container.style.display = 'block';
+  document.getElementById('monthViewContainer').style.display = 'none';
+  document.getElementById('weekViewContainer').style.display = 'none';
+
+  const filtered = eventsData.filter(ev => activeOrgFilter === 'ALL' || ev.org === activeOrgFilter);
+  container.innerHTML = filtered.map(ev => {
+    const org = ORGS[ev.org] || ORGS.SSC;
+    return `
+      <div class="upcoming-item" style="margin-bottom: 10px;" onclick="openEventModalById(${ev.id})">
+        <div class="upcoming-icon" style="background: ${org.bg}">
+          <i class="fa-solid ${org.icon || 'fa-calendar-check'}"></i>
+        </div>
+        <div class="upcoming-details">
+          <h4>${ev.title}</h4>
+          <p><i class="fa-solid fa-calendar"></i> ${ev.date} | <i class="fa-solid fa-clock"></i> ${ev.time}</p>
+          <p><i class="fa-solid fa-location-dot"></i> ${ev.venue}</p>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function changeView(mode) {
+  currentViewMode = mode;
+  document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+  const activeBtn = document.getElementById(`btn-${mode}`);
+  if (activeBtn) activeBtn.classList.add('active');
+  renderCalendar();
+}
+
+function navigateMonth(direction) {
+  currentMonth += direction;
+  if (currentMonth < 0) {
+    currentMonth = 11;
+    currentYear--;
+  } else if (currentMonth > 11) {
+    currentMonth = 0;
+    currentYear++;
+  }
+  renderCalendar();
+}
+
+function renderUpcomingEvents() {
+  const container = document.getElementById('upcomingEventsList');
+  if (!container) return;
+
+  const filtered = eventsData.filter(ev => activeOrgFilter === 'ALL' || ev.org === activeOrgFilter).slice(0, 4);
+
+  container.innerHTML = filtered.map(ev => {
+    const org = ORGS[ev.org] || ORGS.SSC;
+    return `
+      <div class="upcoming-item" onclick="openEventModalById(${ev.id})">
+        <div class="upcoming-icon" style="background: ${org.bg}">
+          <i class="fa-solid ${org.icon || 'fa-calendar-check'}"></i>
+        </div>
+        <div class="upcoming-details">
+          <h4>${ev.title}</h4>
+          <p><i class="fa-solid fa-calendar"></i> ${ev.date}</p>
+          <p><i class="fa-solid fa-clock"></i> ${ev.time}</p>
+          <p><i class="fa-solid fa-location-dot"></i> ${ev.venue}</p>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderEventsDirectory() {
+  const container = document.getElementById('eventsDirectoryGrid');
+  if (!container) return;
+
+  const filtered = eventsData.filter(ev => activeOrgFilter === 'ALL' || ev.org === activeOrgFilter);
+
+  container.innerHTML = filtered.map(ev => {
+    const org = ORGS[ev.org] || ORGS.SSC;
+    return `
+      <div class="event-card-full">
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+            <span style="background:${org.bg}20; color:${org.bg}; font-size:0.75rem; font-weight:700; padding:4px 8px; border-radius:4px;">
+              ${org.name}
+            </span>
+            ${isAdminLoggedIn ? `<button onclick="deleteEvent(${ev.id})" style="color:red; background:none; border:none; cursor:pointer;"><i class="fa-solid fa-trash"></i></button>` : ''}
+          </div>
+          <h3 style="color: var(--au-navy); font-size: 1.05rem; margin-bottom: 8px;">${ev.title}</h3>
+          <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 4px;"><i class="fa-solid fa-calendar"></i> ${ev.date} (${ev.time})</p>
+          <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 10px;"><i class="fa-solid fa-location-dot"></i> ${ev.venue}</p>
+          <p style="font-size: 0.85rem; color: #4b5563;">${ev.desc}</p>
+        </div>
+        <button class="btn btn-outline" style="margin-top: 15px; width:100%;" onclick="openEventModalById(${ev.id})">View Details</button>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderAnnouncements() {
+  const container = document.getElementById('announcementsContainer');
+  if (!container) return;
+
+  container.innerHTML = announcementsData.map(anc => `
+    <div class="anc-card">
+      <span class="anc-badge">${anc.badge}</span>
+      <h3 style="color: var(--au-navy); font-size: 1.1rem; margin-bottom: 5px;">${anc.title}</h3>
+      <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 10px;"><i class="fa-solid fa-clock"></i> Posted on ${anc.date}</p>
+      <p style="color: #374151; font-size: 0.9rem;">${anc.content}</p>
+    </div>
+  `).join('');
+}
+
+function handleSearch() {
+  const query = document.getElementById('searchInput').value.toLowerCase();
+  const filteredEvents = eventsData.filter(ev =>
+    ev.title.toLowerCase().includes(query) ||
+    ev.venue.toLowerCase().includes(query) ||
+    ev.desc.toLowerCase().includes(query)
+  );
+
+  const container = document.getElementById('upcomingEventsList');
+  if (!container) return;
+
+  container.innerHTML = filteredEvents.map(ev => {
+    const org = ORGS[ev.org] || ORGS.SSC;
+    return `
+      <div class="upcoming-item" onclick="openEventModalById(${ev.id})">
+        <div class="upcoming-icon" style="background: ${org.bg}">
+          <i class="fa-solid ${org.icon || 'fa-calendar-check'}"></i>
+        </div>
+        <div class="upcoming-details">
+          <h4>${ev.title}</h4>
+          <p><i class="fa-solid fa-calendar"></i> ${ev.date}</p>
+          <p><i class="fa-solid fa-location-dot"></i> ${ev.venue}</p>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function openEventModal(ev) {
+  const org = ORGS[ev.org] || { name: 'AU - Jose Rizal Campus', bg: '#0b2545', icon: 'fa-users' };
+
+  document.getElementById('mOrgBadge').style.backgroundColor = org.bg;
+  document.getElementById('mOrgBadge').innerHTML = `<i class="fa-solid ${org.icon || 'fa-users'}"></i>`;
+  document.getElementById('mTitle').innerText = ev.title;
+  document.getElementById('mOrgName').innerText = org.name;
+  document.getElementById('mDate').innerText = ev.date;
+  document.getElementById('mTime').innerText = ev.time;
+  document.getElementById('mVenue').innerText = ev.venue;
+  document.getElementById('mDesc').innerText = ev.desc;
+
+  const mParticipants = document.getElementById('mParticipants');
+  const mRequirements = document.getElementById('mRequirements');
+  const mContact = document.getElementById('mContact');
+
+  if (mParticipants) mParticipants.innerText = ev.participants || DEFAULT_PARTICIPANTS;
+  if (mRequirements) mRequirements.innerText = ev.requirements || DEFAULT_REQUIREMENTS;
+  if (mContact) mContact.innerText = ev.contactPerson || DEFAULT_CONTACT;
+
+  document.getElementById('eventModal').classList.add('active');
+}
+
+function openEventModalById(id) {
+  const ev = eventsData.find(e => e.id === Number(id));
+  if (ev) openEventModal(ev);
+}
+
+function closeModal(modalId) {
+  document.getElementById(modalId).classList.remove('active');
+}
+
+function toggleLoginModal() {
+  if (isAdminLoggedIn) {
+    logoutAdmin();
+  } else {
+    document.getElementById('loginModal').classList.add('active');
+  }
+}
+
+function handleLoginSubmit(e) {
+  e.preventDefault();
+  const u = document.getElementById('loginUser').value;
+  const p = document.getElementById('loginPass').value;
+
+  if (u === 'admin' && p === 'au1938') {
+    isAdminLoggedIn = true;
+    document.getElementById('loginBtnText').innerText = 'Admin Active';
+    document.getElementById('adminPanel').style.display = 'block';
+    closeModal('loginModal');
+    renderCalendar();
+    renderEventsDirectory();
+    alert('Admin Mode Activated!');
+  } else {
+    alert('Invalid Credentials!');
+  }
+}
+
+function logoutAdmin() {
+  isAdminLoggedIn = false;
+  document.getElementById('loginBtnText').innerText = 'Login';
+  document.getElementById('adminPanel').style.display = 'none';
+  renderCalendar();
+  renderEventsDirectory();
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleCreateEvent(e) {
+  e.preventDefault();
+
+  const fileInput = document.getElementById('evLogoFile');
+  const urlInput = document.getElementById('evLogoUrl');
+  let logoUrl = urlInput ? urlInput.value.trim() : '';
+
+  if (fileInput && fileInput.files && fileInput.files[0]) {
+    logoUrl = await readFileAsDataUrl(fileInput.files[0]);
+  }
+
+  const participantsVal = document.getElementById('evParticipants')?.value.trim();
+  const requirementsVal = document.getElementById('evRequirements')?.value.trim();
+  const contactVal = document.getElementById('evContact')?.value.trim();
+
+  const newEv = {
+    id: Date.now(),
+    title: document.getElementById('evTitle').value,
+    date: document.getElementById('evDate').value,
+    time: document.getElementById('evTime').value,
+    venue: document.getElementById('evVenue').value,
+    org: document.getElementById('evOrg').value,
+    desc: document.getElementById('evDesc').value,
+    participants: participantsVal || DEFAULT_PARTICIPANTS,
+    requirements: requirementsVal || DEFAULT_REQUIREMENTS,
+    contactPerson: contactVal || DEFAULT_CONTACT,
+    logoUrl: logoUrl
   };
 
-  let currentRole = 'Student';
-  let logs = [];
-  let studentDirectory = {};
-  let html5QrCode = null;
-  let isScanning = false;
-  let lastScannedCode = '';
-  let lastScanAt = 0;
+  eventsData.push(newEv);
+  saveLocalCache();
+  renderCalendar();
+  renderUpcomingEvents();
+  renderEventsDirectory();
 
-  if (window.emailjs && EMAILJS_CONFIG.publicKey && !EMAILJS_CONFIG.publicKey.startsWith('YOUR_')) {
-    window.emailjs.init({ publicKey: EMAILJS_CONFIG.publicKey });
-  }
-
-  function getTodayISO() {
-    const now = new Date();
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Manila',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).format(now);
-  }
-
-  function getCurrentTimeManila() {
-    const now = new Date();
-    return new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Manila',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: true
-    }).format(now);
-  }
-
-  function updateClock() {
-    const now = new Date();
-    const timeEl = document.getElementById('liveTime');
-    const dateEl = document.getElementById('liveDate');
-    if (timeEl) {
-      timeEl.textContent = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Manila',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: true
-      }).format(now);
-    }
-    if (dateEl) {
-      dateEl.textContent = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Manila',
-        weekday: 'short',
-        month: 'short',
-        day: '2-digit',
-        year: 'numeric'
-      }).format(now);
+  if (supabaseClient) {
+    const { error } = await supabaseClient.from('calendar_events').upsert(mapEventToRow(newEv));
+    if (error) {
+      console.error('Supabase event save error:', error);
+      alert('Saved locally, but failed to sync event to Supabase.');
     }
   }
 
-  function getDefaultDirectory() {
-    return {};
-  }
+  document.getElementById('createEventForm').reset();
+  if (document.getElementById('evParticipants')) document.getElementById('evParticipants').value = DEFAULT_PARTICIPANTS;
+  if (document.getElementById('evRequirements')) document.getElementById('evRequirements').value = DEFAULT_REQUIREMENTS;
+  if (document.getElementById('evContact')) document.getElementById('evContact').value = DEFAULT_CONTACT;
+  alert('Event successfully created!');
+}
 
-  function loadDirectory() {
-    try {
-      const saved = localStorage.getItem(DIRECTORY_KEY);
-      studentDirectory = saved ? JSON.parse(saved) : {};
-    } catch (err) {
-      console.error('Failed to load directory:', err);
-      studentDirectory = {};
+async function handleCreateAnnouncement(e) {
+  e.preventDefault();
+  const newAnc = {
+    id: Date.now(),
+    title: document.getElementById('ancTitle').value,
+    date: document.getElementById('ancDate').value,
+    badge: document.getElementById('ancBadge').value,
+    content: document.getElementById('ancContent').value
+  };
+
+  announcementsData.unshift(newAnc);
+  saveLocalCache();
+  renderAnnouncements();
+
+  if (supabaseClient) {
+    const { error } = await supabaseClient.from('calendar_announcements').upsert(mapAnnouncementToRow(newAnc));
+    if (error) {
+      console.error('Supabase announcement save error:', error);
+      alert('Saved locally, but failed to sync announcement to Supabase.');
     }
   }
 
-  function saveDirectory() {
-    localStorage.setItem(DIRECTORY_KEY, JSON.stringify(studentDirectory));
-  }
+  document.getElementById('createAnnouncementForm').reset();
+  alert('Announcement posted!');
+}
 
-  function upsertStudentRecord(record) {
-    if (!record || !record.studentId) return;
-    const key = record.studentId.trim().toUpperCase();
-    const existing = studentDirectory[key] || {};
-    studentDirectory[key] = {
-      studentId: key,
-      fullName: record.fullName ? record.fullName.trim() : (existing.fullName || ''),
-      strandSection: record.strandSection ? record.strandSection.trim() : (existing.strandSection || ''),
-      parentEmail: record.parentEmail ? record.parentEmail.trim() : (existing.parentEmail || '')
-    };
-    saveDirectory();
-  }
+async function deleteEvent(id) {
+  const numericId = Number(id);
+  if (confirm('Are you sure you want to delete this event?')) {
+    eventsData = eventsData.filter(ev => Number(ev.id) !== numericId);
+    saveLocalCache();
+    renderCalendar();
+    renderUpcomingEvents();
+    renderEventsDirectory();
 
-  function createSeedLogs() {
-    return [];
-  }
-
-  function loadLogs() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        logs = JSON.parse(saved);
-      } else {
-        logs = [];
-        saveLogs();
-      }
-    } catch (err) {
-      console.error('Failed to load gate logs:', err);
-      logs = [];
-    }
-  }
-
-  function saveLogs() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
-  }
-
-  let toastTimer = null;
-  function showToast(message) {
-    const toast = document.getElementById('toast');
-    if (!toast) return;
-    toast.textContent = message;
-    toast.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toast.classList.remove('show');
-    }, 3400);
-  }
-
-  function escapeHTML(str) {
-    return String(str ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  async function sendParentNotification({ entry, actionType, timestamp }) {
-    if (entry.role !== 'Student') return;
-    const recipient = (entry.parentEmail || '').trim();
-    if (!recipient) return;
-
-    if (
-      !window.emailjs ||
-      !EMAILJS_CONFIG.publicKey ||
-      EMAILJS_CONFIG.publicKey.startsWith('YOUR_') ||
-      !EMAILJS_CONFIG.templateId ||
-      EMAILJS_CONFIG.templateId.startsWith('YOUR_')
-    ) {
-      showToast('Parent email saved; configure EmailJS keys in app.js to send live emails.');
-      return;
-    }
-
-    const actionLabel = actionType === 'IN' ? 'ENTERED CAMPUS (TIME IN)' : 'EXITED CAMPUS (TIME OUT)';
-    const templateParams = {
-      to_email: recipient,
-      student_name: entry.fullName,
-      student_id: entry.personId,
-      strand_section: entry.details || 'Student',
-      action_label: actionLabel,
-      log_date: getTodayISO(),
-      log_time: timestamp,
-      campus_name: CAMPUS_NAME
-    };
-
-    try {
-      await window.emailjs.send(EMAILJS_CONFIG.serviceId, EMAILJS_CONFIG.templateId, templateParams);
-      showToast(`Parent notified (${recipient}) for ${entry.fullName}.`);
-    } catch (err) {
-      console.error('EmailJS send failed:', err);
-      showToast('Log saved, but parent email failed to send.');
-    }
-  }
-
-  function switchView(viewName) {
-    const tabTerminal = document.getElementById('tabTerminal');
-    const tabQrGen = document.getElementById('tabQrGen');
-    const tabAdmin = document.getElementById('tabAdmin');
-    const terminalView = document.getElementById('terminalView');
-    const qrGenView = document.getElementById('qrGenView');
-    const adminView = document.getElementById('adminView');
-
-    tabTerminal.classList.toggle('active', viewName === 'terminal');
-    tabQrGen.classList.toggle('active', viewName === 'qrgen');
-    tabAdmin.classList.toggle('active', viewName === 'admin');
-
-    terminalView.classList.toggle('active', viewName === 'terminal');
-    qrGenView.classList.toggle('active', viewName === 'qrgen');
-    adminView.classList.toggle('active', viewName === 'admin');
-
-    if (viewName !== 'terminal' && isScanning) {
-      stopCameraScanner();
-    }
-
-    if (viewName === 'terminal') {
-      renderRecentFeed();
-    } else if (viewName === 'admin') {
-      checkAdminAuth();
-    }
-  }
-
-  function applyRoleUI(role) {
-    currentRole = role;
-    document.querySelectorAll('.role-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.role === role);
-    });
-
-    const idLabel = document.getElementById('idLabel');
-    const personIdInput = document.getElementById('personId');
-    const studentField = document.getElementById('studentField');
-    const parentEmailField = document.getElementById('parentEmailField');
-    const facultyField = document.getElementById('facultyField');
-    const visitorField = document.getElementById('visitorField');
-
-    if (role === 'Student') {
-      idLabel.textContent = 'Student ID Number *';
-      personIdInput.placeholder = 'e.g., 2025-11042';
-      studentField.classList.remove('hidden');
-      parentEmailField.classList.remove('hidden');
-      facultyField.classList.add('hidden');
-      visitorField.classList.add('hidden');
-    } else if (role === 'Faculty/Staff') {
-      idLabel.textContent = 'Employee ID Number *';
-      personIdInput.placeholder = 'e.g., FAC-0412';
-      studentField.classList.add('hidden');
-      parentEmailField.classList.add('hidden');
-      facultyField.classList.remove('hidden');
-      visitorField.classList.add('hidden');
-    } else {
-      idLabel.textContent = 'Visitor Pass / Valid ID # *';
-      personIdInput.placeholder = 'e.g., VIS-002';
-      studentField.classList.add('hidden');
-      parentEmailField.classList.add('hidden');
-      facultyField.classList.add('hidden');
-      visitorField.classList.remove('hidden');
-    }
-  }
-
-  function autofillFromDirectory() {
-    if (currentRole !== 'Student') return;
-    const rawId = document.getElementById('personId').value.trim().toUpperCase();
-    const record = studentDirectory[rawId];
-    if (!record) return;
-
-    const fullNameEl = document.getElementById('fullName');
-    const strandEl = document.getElementById('strandSection');
-    const emailEl = document.getElementById('parentEmail');
-
-    if (record.fullName && !fullNameEl.value.trim()) fullNameEl.value = record.fullName;
-    if (record.strandSection && !strandEl.value.trim()) strandEl.value = record.strandSection;
-    if (record.parentEmail && !emailEl.value.trim()) emailEl.value = record.parentEmail;
-  }
-
-  function processGateAction({
-    role,
-    actionType,
-    personId,
-    fullName,
-    details,
-    parentEmail,
-    remarks
-  }) {
-    const cleanId = personId.trim().toUpperCase();
-    const cleanName = fullName.trim();
-    const cleanDetails = (details || '').trim();
-    const cleanEmail = (parentEmail || '').trim();
-    const cleanRemarks = (remarks || '').trim();
-    const today = getTodayISO();
-    const nowTime = getCurrentTimeManila();
-
-    if (!cleanId || !cleanName) {
-      showToast('Please enter both ID and Full Name.');
-      return null;
-    }
-
-    if (role === 'Student') {
-      upsertStudentRecord({
-        studentId: cleanId,
-        fullName: cleanName,
-        strandSection: cleanDetails,
-        parentEmail: cleanEmail
-      });
-    }
-
-    if (actionType === 'OUT') {
-      const openEntry = logs.find(
-        (item) =>
-          item.status === 'INSIDE' &&
-          (item.personId.toUpperCase() === cleanId ||
-            item.fullName.toLowerCase() === cleanName.toLowerCase())
-      );
-
-      if (openEntry) {
-        openEntry.timeOut = nowTime;
-        openEntry.status = 'OUT';
-        if (cleanEmail && !openEntry.parentEmail) openEntry.parentEmail = cleanEmail;
-        if (cleanRemarks) {
-          openEntry.remarks = openEntry.remarks
-            ? `${openEntry.remarks} | ${cleanRemarks}`
-            : cleanRemarks;
-        }
-        saveLogs();
-        renderAll();
-        showToast(`Checked OUT: ${openEntry.fullName} at ${nowTime}`);
-        sendParentNotification({ entry: openEntry, actionType: 'OUT', timestamp: nowTime });
-        return openEntry;
+    if (supabaseClient) {
+      const { error } = await supabaseClient.from('calendar_events').delete().eq('id', numericId);
+      if (error) {
+        console.error('Supabase event delete error:', error);
+        alert('Removed locally, but failed to delete event from Supabase.');
       }
     }
-
-    const resolvedDetails =
-      cleanDetails || (role === 'Student' ? 'Student' : role === 'Faculty/Staff' ? 'Faculty/Staff' : 'General Visit');
-
-    const newEntry = {
-      id: crypto.randomUUID(),
-      date: today,
-      personId: cleanId,
-      fullName: cleanName,
-      role,
-      details: resolvedDetails,
-      parentEmail: cleanEmail,
-      timeIn: actionType === 'IN' ? nowTime : nowTime,
-      timeOut: actionType === 'OUT' ? nowTime : null,
-      status: actionType === 'IN' ? 'INSIDE' : 'OUT',
-      remarks: cleanRemarks
-    };
-
-    logs.unshift(newEntry);
-    saveLogs();
-    renderAll();
-
-    if (actionType === 'IN') {
-      showToast(`Checked IN: ${newEntry.fullName} (${newEntry.personId})`);
-      sendParentNotification({ entry: newEntry, actionType: 'IN', timestamp: nowTime });
-    } else {
-      showToast(`Logged OUT: ${newEntry.fullName} (${newEntry.personId})`);
-      sendParentNotification({ entry: newEntry, actionType: 'OUT', timestamp: nowTime });
-    }
-
-    return newEntry;
   }
+}
 
-  function handleGateFormSubmit(e) {
-    e.preventDefault();
-    const actionType = document.getElementById('actionType').value;
-    const personId = document.getElementById('personId').value;
-    const fullName = document.getElementById('fullName').value;
-    const parentEmail = document.getElementById('parentEmail').value;
-    const remarks = document.getElementById('remarks').value;
+const ORG_STYLES = Object.fromEntries(
+  Object.entries(ORGS)
+    .filter(([key]) => key !== 'ALL')
+    .map(([key, org]) => [key, { icon: org.icon || 'fa-calendar-check', color: org.bg }])
+);
 
-    let details = '';
-    if (currentRole === 'Student') {
-      details = document.getElementById('strandSection').value;
-    } else if (currentRole === 'Faculty/Staff') {
-      details = document.getElementById('department').value;
-    } else {
-      const purpose = document.getElementById('visitPurpose').value.trim() || 'General Visit';
-      details = purpose;
-    }
+function createCalendarEventElement(event, onOpenDetails) {
+  const orgKey = (event.org || event.organization || 'SSC').toUpperCase();
+  const orgMeta = ORG_STYLES[orgKey] || { icon: 'fa-calendar-check', color: '#0b2545' };
 
-    const created = processGateAction({
-      role: currentRole,
-      actionType,
-      personId,
-      fullName,
-      details,
-      parentEmail,
-      remarks
-    });
-
-    if (created) {
-      document.getElementById('gateForm').reset();
-      applyRoleUI(currentRole);
-    }
-  }
-
-  function handleExpressCheckout() {
-    const inputEl = document.getElementById('quickOutInput');
-    const query = inputEl.value.trim().toLowerCase();
-    if (!query) {
-      showToast('Enter an ID or name first.');
-      return;
-    }
-
-    const match = logs.find(
-      (item) =>
-        item.status === 'INSIDE' &&
-        (item.personId.toLowerCase() === query || item.fullName.toLowerCase().includes(query))
-    );
-
-    if (!match) {
-      showToast('No active INSIDE record matched that ID or name.');
-      return;
-    }
-
-    checkoutById(match.id);
-    inputEl.value = '';
-  }
-
-  function checkoutById(logId) {
-    const record = logs.find((item) => item.id === logId);
-    if (!record || record.status === 'OUT') return;
-    const nowTime = getCurrentTimeManila();
-    record.timeOut = nowTime;
-    record.status = 'OUT';
-    saveLogs();
-    renderAll();
-    showToast(`Checked OUT: ${record.fullName} at ${nowTime}`);
-    sendParentNotification({ entry: record, actionType: 'OUT', timestamp: nowTime });
-  }
-
-  function deleteLogById(logId) {
-    logs = logs.filter((item) => item.id !== logId);
-    saveLogs();
-    renderAll();
-    showToast('Gate log entry deleted.');
-  }
-
-  function parseQrPayload(decodedText) {
-    const text = (decodedText || '').trim();
-    if (!text) return null;
-
-    try {
-      const parsed = JSON.parse(text);
-      if (parsed && (parsed.studentId || parsed.id)) {
-        return {
-          studentId: String(parsed.studentId || parsed.id).trim().toUpperCase(),
-          fullName: String(parsed.fullName || parsed.name || '').trim(),
-          strandSection: String(parsed.strandSection || parsed.section || '').trim(),
-          parentEmail: String(parsed.parentEmail || parsed.email || '').trim()
-        };
-      }
-    } catch (_) {
-      // Plain text ID fallback
-    }
-
-    const upperId = text.toUpperCase();
-    const dirMatch = studentDirectory[upperId];
-    if (dirMatch) {
-      return { ...dirMatch };
-    }
-
-    return {
-      studentId: upperId,
-      fullName: '',
-      strandSection: '',
-      parentEmail: ''
-    };
-  }
-
-  function handleScannedQr(decodedText) {
-    const now = Date.now();
-    if (decodedText === lastScannedCode && now - lastScanAt < 3500) {
-      return;
-    }
-    lastScannedCode = decodedText;
-    lastScanAt = now;
-
-    const payload = parseQrPayload(decodedText);
-    if (!payload || !payload.studentId) {
-      showToast('Unrecognized QR pass content.');
-      return;
-    }
-
-    const cached = studentDirectory[payload.studentId] || {};
-    const studentId = payload.studentId;
-    const fullName = payload.fullName || cached.fullName || `Student ${studentId}`;
-    const strandSection = payload.strandSection || cached.strandSection || 'Student';
-    const parentEmail = payload.parentEmail || cached.parentEmail || '';
-
-    const isCurrentlyInside = logs.some(
-      (item) => item.status === 'INSIDE' && item.personId.toUpperCase() === studentId
-    );
-
-    const mode = document.getElementById('scanActionType').value;
-    const resolvedAction =
-      mode === 'AUTO' ? (isCurrentlyInside ? 'OUT' : 'IN') : mode;
-
-    const entry = processGateAction({
-      role: 'Student',
-      actionType: resolvedAction,
-      personId: studentId,
-      fullName,
-      details: strandSection,
-      parentEmail,
-      remarks: 'QR Pass Scan'
-    });
-
-    const scanBox = document.getElementById('lastScanBox');
-    if (entry && scanBox) {
-      scanBox.classList.remove('hidden');
-      scanBox.innerHTML = `<strong>${escapeHTML(resolvedAction === 'IN' ? 'TIME IN' : 'TIME OUT')}</strong> &mdash; ${escapeHTML(entry.fullName)} (${escapeHTML(entry.personId)})<br /><span>${escapeHTML(entry.details)} &bull; ${escapeHTML(resolvedAction === 'IN' ? entry.timeIn : entry.timeOut)}</span>`;
-    }
-  }
-
-  async function startCameraScanner() {
-    if (!window.Html5Qrcode) {
-      showToast('QR scanner library failed to load. Check internet connection.');
-      return;
-    }
-    if (isScanning) return;
-
-    const statusEl = document.getElementById('scannerStatus');
-    const startBtn = document.getElementById('btnStartScan');
-    const stopBtn = document.getElementById('btnStopScan');
-
-    try {
-      if (!html5QrCode) {
-        html5QrCode = new window.Html5Qrcode('qrReader');
-      }
-      await html5QrCode.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        (decodedText) => handleScannedQr(decodedText),
-        () => {}
-      );
-      isScanning = true;
-      statusEl.textContent = 'Scanning';
-      statusEl.classList.remove('pill-muted');
-      startBtn.disabled = true;
-      stopBtn.disabled = false;
-      showToast('Camera QR scanner active.');
-    } catch (err) {
-      console.error('Camera start failed:', err);
-      showToast('Could not start camera. Allow camera permission or use HTTPS/localhost.');
-    }
-  }
-
-  async function stopCameraScanner() {
-    const statusEl = document.getElementById('scannerStatus');
-    const startBtn = document.getElementById('btnStartScan');
-    const stopBtn = document.getElementById('btnStopScan');
-
-    if (html5QrCode && isScanning) {
-      try {
-        await html5QrCode.stop();
-        await html5QrCode.clear();
-      } catch (err) {
-        console.error('Camera stop failed:', err);
-      }
-    }
-    isScanning = false;
-    if (statusEl) {
-      statusEl.textContent = 'Idle';
-      statusEl.classList.add('pill-muted');
-    }
-    if (startBtn) startBtn.disabled = false;
-    if (stopBtn) stopBtn.disabled = true;
-  }
-
-  function handleQrGenerateSubmit(e) {
-    e.preventDefault();
-    const studentId = document.getElementById('qrStudentId').value.trim().toUpperCase();
-    const fullName = document.getElementById('qrFullName').value.trim();
-    const strandSection = document.getElementById('qrStrandSection').value.trim();
-    const parentEmail = document.getElementById('qrParentEmail').value.trim();
-
-    if (!studentId || !fullName || !strandSection || !parentEmail) {
-      showToast('Please complete all required student QR pass fields.');
-      return;
-    }
-
-    if (!window.QRCode) {
-      showToast('QR code generator library failed to load. Check internet connection.');
-      return;
-    }
-
-    upsertStudentRecord({ studentId, fullName, strandSection, parentEmail });
-
-    const qrData = JSON.stringify({
-      type: 'AUJRC_PASS',
-      studentId,
-      fullName,
-      strandSection,
-      parentEmail
-    });
-
-    const qrBox = document.getElementById('qrCodeBox');
-    qrBox.innerHTML = '';
-    new window.QRCode(qrBox, {
-      text: qrData,
-      width: 184,
-      height: 184,
-      correctLevel: window.QRCode.CorrectLevel.M
-    });
-
-    document.getElementById('passIdBadge').textContent = studentId;
-    document.getElementById('passNameText').textContent = fullName;
-    document.getElementById('passSectionText').textContent = strandSection;
-    document.getElementById('passEmailText').textContent = `Parent Alert: ${parentEmail}`;
-    document.getElementById('btnPrintPass').disabled = false;
-
-    showToast(`QR Pass generated for ${fullName}.`);
-  }
-
-  function renderRecentFeed() {
-    const feedEl = document.getElementById('recentFeed');
-    const insideCount = logs.filter((item) => item.status === 'INSIDE').length;
-    const pillEl = document.getElementById('insideCountPill');
-    if (pillEl) pillEl.textContent = `${insideCount} Inside`;
-
-    const recent = logs.slice(0, 10);
-    if (!feedEl) return;
-
-    if (recent.length === 0) {
-      feedEl.innerHTML = '<p class="hint">No gate logs recorded yet.</p>';
-      return;
-    }
-
-    feedEl.innerHTML = recent
-      .map((item) => {
-        const isInside = item.status === 'INSIDE';
-        return `
-          <div class="feed-item">
-            <div>
-              <div class="feed-name">${escapeHTML(item.fullName)} <span class="badge ${isInside ? 'badge-in' : 'badge-out'}">${escapeHTML(item.status)}</span></div>
-              <div class="feed-meta">${escapeHTML(item.personId)} &bull; ${escapeHTML(item.role)} &bull; ${escapeHTML(item.details)}</div>
-              <div class="feed-meta">In: ${escapeHTML(item.timeIn)}${item.timeOut ? ` &bull; Out: ${escapeHTML(item.timeOut)}` : ''}</div>
-            </div>
-            ${isInside ? `<button type="button" class="btn-secondary btn-sm" data-checkout="${escapeHTML(item.id)}">Time Out</button>` : ''}
-          </div>
-        `;
-      })
-      .join('');
-
-    feedEl.querySelectorAll('[data-checkout]').forEach((btn) => {
-      btn.addEventListener('click', () => checkoutById(btn.dataset.checkout));
-    });
-  }
-
-  function checkAdminAuth() {
-    const isAuth = sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true';
-    const loginCard = document.getElementById('adminLoginCard');
-    const dashboard = document.getElementById('adminDashboard');
-    if (isAuth) {
-      loginCard.classList.add('hidden');
-      dashboard.classList.remove('hidden');
-      renderAdminDashboard();
-    } else {
-      loginCard.classList.remove('hidden');
-      dashboard.classList.add('hidden');
-    }
-  }
-
-  function getFilteredLogs() {
-    const query = (document.getElementById('filterSearch')?.value || '').trim().toLowerCase();
-    const role = document.getElementById('filterRole')?.value || 'ALL';
-    const status = document.getElementById('filterStatus')?.value || 'ALL';
-    const dateVal = document.getElementById('filterDate')?.value || '';
-
-    return logs.filter((item) => {
-      const matchesQuery =
-        !query ||
-        item.personId.toLowerCase().includes(query) ||
-        item.fullName.toLowerCase().includes(query) ||
-        (item.details && item.details.toLowerCase().includes(query)) ||
-        (item.remarks && item.remarks.toLowerCase().includes(query));
-      const matchesRole = role === 'ALL' || item.role === role;
-      const matchesStatus = status === 'ALL' || item.status === status;
-      const matchesDate = !dateVal || item.date === dateVal;
-      return matchesQuery && matchesRole && matchesStatus && matchesDate;
-    });
-  }
-
-  function renderAdminDashboard() {
-    const today = getTodayISO();
-    const insideCount = logs.filter((item) => item.status === 'INSIDE').length;
-    const studentsToday = logs.filter((item) => item.date === today && item.role === 'Student').length;
-    const visitorsToday = logs.filter((item) => item.date === today && item.role === 'Visitor').length;
-
-    document.getElementById('statInside').textContent = String(insideCount);
-    document.getElementById('statStudents').textContent = String(studentsToday);
-    document.getElementById('statVisitors').textContent = String(visitorsToday);
-    document.getElementById('statTotal').textContent = String(logs.length);
-
-    const tbody = document.getElementById('adminTableBody');
-    const filtered = getFilteredLogs();
-
-    if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="10">No matching gate log records found.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = filtered
-      .map((item) => {
-        const isInside = item.status === 'INSIDE';
-        return `
-          <tr>
-            <td>${escapeHTML(item.date)}</td>
-            <td>${escapeHTML(item.personId)}</td>
-            <td>${escapeHTML(item.fullName)}</td>
-            <td>${escapeHTML(item.role)}</td>
-            <td>${escapeHTML(item.details)}</td>
-            <td>${escapeHTML(item.timeIn)}</td>
-            <td>${escapeHTML(item.timeOut || '---')}</td>
-            <td><span class="badge ${isInside ? 'badge-in' : 'badge-out'}">${isInside ? 'INSIDE CAMPUS' : 'CHECKED OUT'}</span></td>
-            <td>${escapeHTML(item.remarks || '')}</td>
-            <td>
-              ${isInside ? `<button type="button" class="btn-secondary btn-sm" data-table-out="${escapeHTML(item.id)}">Time Out</button> ` : ''}
-              <button type="button" class="btn-danger btn-sm" data-table-del="${escapeHTML(item.id)}">Delete</button>
-            </td>
-          </tr>
-        `;
-      })
-      .join('');
-
-    tbody.querySelectorAll('[data-table-out]').forEach((btn) => {
-      btn.addEventListener('click', () => checkoutById(btn.dataset.tableOut));
-    });
-
-    tbody.querySelectorAll('[data-table-del]').forEach((btn) => {
-      btn.addEventListener('click', () => deleteLogById(btn.dataset.tableDel));
-    });
-  }
-
-  function exportFilteredCsv() {
-    const rows = getFilteredLogs();
-    if (rows.length === 0) {
-      showToast('No logs available to export.');
-      return;
-    }
-
-    const headers = ['Date', 'ID', 'Name', 'Role', 'Details', 'Parent Email', 'Time In', 'Time Out', 'Status', 'Remarks'];
-    const csvLines = [
-      headers.join(','),
-      ...rows.map((r) =>
-        [
-          r.date,
-          r.personId,
-          r.fullName,
-          r.role,
-          r.details,
-          r.parentEmail || '',
-          r.timeIn,
-          r.timeOut || '',
-          r.status,
-          r.remarks || ''
-        ]
-          .map((val) => `"${String(val ?? '').replace(/"/g, '""')}"`)
-          .join(',')
-      )
-    ];
-
-    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `AU-JRC-Gate-Logs-${getTodayISO()}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast(`Exported ${rows.length} log(s) to CSV.`);
-  }
-
-  function renderAll() {
-    renderRecentFeed();
-    if (sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true') {
-      renderAdminDashboard();
-    }
-  }
-
-  document.getElementById('tabTerminal').addEventListener('click', () => switchView('terminal'));
-  document.getElementById('tabQrGen').addEventListener('click', () => switchView('qrgen'));
-  document.getElementById('tabAdmin').addEventListener('click', () => switchView('admin'));
-
-  document.querySelectorAll('.role-btn').forEach((btn) => {
-    btn.addEventListener('click', () => applyRoleUI(btn.dataset.role));
-  });
-
-  document.getElementById('personId').addEventListener('blur', autofillFromDirectory);
-  document.getElementById('gateForm').addEventListener('submit', handleGateFormSubmit);
-  document.getElementById('quickOutBtn').addEventListener('click', handleExpressCheckout);
-  document.getElementById('quickOutInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleExpressCheckout();
+  const card = document.createElement('div');
+  card.className = 'calendar-event-card';
+  card.addEventListener('click', () => {
+    if (typeof onOpenDetails === 'function') {
+      onOpenDetails(event);
     }
   });
 
-  document.getElementById('btnStartScan').addEventListener('click', startCameraScanner);
-  document.getElementById('btnStopScan').addEventListener('click', stopCameraScanner);
+  const logo = document.createElement('div');
+  logo.className = 'event-logo-circle';
+  logo.style.backgroundColor = orgMeta.color;
 
-  document.getElementById('qrGenForm').addEventListener('submit', handleQrGenerateSubmit);
-  document.getElementById('btnPrintPass').addEventListener('click', () => window.print());
+  const imageSrc = event.logoUrl || ORGS[orgKey]?.defaultLogo || '';
 
-  document.getElementById('adminLoginForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const user = document.getElementById('adminUser').value.trim();
-    const pass = document.getElementById('adminPass').value;
-    const errEl = document.getElementById('adminLoginError');
-    if (user === ADMIN_CREDENTIALS.user && pass === ADMIN_CREDENTIALS.pass) {
-      sessionStorage.setItem(ADMIN_SESSION_KEY, 'true');
-      errEl.classList.add('hidden');
-      document.getElementById('adminLoginForm').reset();
-      checkAdminAuth();
-      showToast('Admin Panel unlocked.');
-    } else {
-      errEl.classList.remove('hidden');
-    }
-  });
+  if (imageSrc) {
+    const img = document.createElement('img');
+    img.src = imageSrc;
+    img.alt = `${orgKey} logo`;
+    img.style.width = '100%';
+    img.style.height = '100%';
+    img.style.objectFit = 'cover';
+    img.style.borderRadius = '50%';
+    logo.appendChild(img);
+  } else {
+    logo.innerHTML = `<i class="fa-solid ${orgMeta.icon}"></i>`;
+  }
 
-  document.getElementById('adminLogoutBtn').addEventListener('click', () => {
-    sessionStorage.removeItem(ADMIN_SESSION_KEY);
-    checkAdminAuth();
-    showToast('Admin Panel locked.');
-  });
+  const title = document.createElement('div');
+  title.className = 'event-card-title';
+  title.textContent = event.title || 'Untitled Event';
 
-  document.getElementById('btnSeedDemo').addEventListener('click', () => {
-    logs = createSeedLogs();
-    saveLogs();
-    renderAll();
-    showToast('Demo gate logs restored.');
-  });
+  card.appendChild(logo);
+  card.appendChild(title);
 
-  document.getElementById('btnExportCsv').addEventListener('click', exportFilteredCsv);
+  if (isAdminLoggedIn && event.id) {
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'admin-delete-btn';
+    delBtn.title = 'Delete event';
+    delBtn.setAttribute('aria-label', `Delete ${event.title}`);
+    delBtn.innerHTML = `<i class="fa-solid fa-trash"></i>`;
 
-  ['filterSearch', 'filterRole', 'filterStatus', 'filterDate'].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.addEventListener('input', renderAdminDashboard);
-      el.addEventListener('change', renderAdminDashboard);
-    }
-  });
+    delBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      deleteEvent(event.id);
+    });
 
-  document.getElementById('btnClearFilters').addEventListener('click', () => {
-    document.getElementById('filterSearch').value = '';
-    document.getElementById('filterRole').value = 'ALL';
-    document.getElementById('filterStatus').value = 'ALL';
-    document.getElementById('filterDate').value = '';
-    renderAdminDashboard();
-  });
+    card.appendChild(delBtn);
+  }
 
-  loadDirectory();
-  loadLogs();
-  applyRoleUI('Student');
-  updateClock();
-  renderAll();
-  setInterval(updateClock, 1000);
-})();
+  return card;
+}

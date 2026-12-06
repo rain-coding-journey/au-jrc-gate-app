@@ -1,279 +1,325 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AU-JRC Campus Gate Pass &amp; Log System</title>
-  <link rel="stylesheet" href="style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AU - Jose Rizal Campus School Activities Calendar</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
-  <header class="topbar no-print">
-    <div class="brand">
-      <div class="brand-badge">AU-JRC</div>
-      <div>
-        <h1>Arellano University &mdash; Jose Rizal Campus</h1>
-        <p>Campus Gate Entry, QR Scanner &amp; Pass Generator</p>
+
+  <header class="navbar">
+    <div class="nav-left">
+      <div class="brand-logo">
+        <i class="fa-solid fa-graduation-cap"></i>
+      </div>
+      <div class="brand-text">
+        <span class="brand-title">ARELLANO UNIVERSITY</span>
+        <span class="brand-sub">JOSE RIZAL CAMPUS</span>
       </div>
     </div>
-    <div class="clock-box">
-      <div id="liveTime" class="live-time">--:--:-- --</div>
-      <div id="liveDate" class="live-date">---</div>
+
+    <nav class="nav-links">
+      <a href="#" class="nav-item active" onclick="switchTab('calendar', event)">Home</a>
+      <a href="#" class="nav-item" onclick="switchTab('calendar', event)">Calendar</a>
+      <a href="#" class="nav-item" onclick="switchTab('events', event)">Events</a>
+      <a href="#" class="nav-item" onclick="switchTab('announcements', event)">Announcements</a>
+      <a href="#" class="nav-item" onclick="switchTab('about', event)">About</a>
+    </nav>
+
+    <div class="nav-right">
+      <div class="search-box">
+        <input type="text" id="searchInput" placeholder="Search events..." oninput="handleSearch()">
+        <i class="fa-solid fa-magnifying-glass"></i>
+      </div>
+      <button class="btn btn-login" id="loginBtn" onclick="toggleLoginModal()">
+        <i class="fa-solid fa-user"></i> <span id="loginBtnText">Login</span>
+      </button>
     </div>
   </header>
 
-  <nav class="tabs no-print" aria-label="Views">
-    <button type="button" id="tabTerminal" class="tab-btn active">Gate Terminal</button>
-    <button type="button" id="tabQrGen" class="tab-btn">QR Pass Generator</button>
-    <button type="button" id="tabAdmin" class="tab-btn">Admin Dashboard</button>
-  </nav>
+  <section class="hero-banner">
+    <div class="hero-content">
+      <h1>AU - Jose Rizal Campus<br>School Activities Calendar</h1>
+      <p>Stay informed. Be involved.</p>
+    </div>
+  </section>
 
-  <main class="container">
-    <section id="terminalView" class="view active no-print">
-      <div class="grid-2">
-        <div class="stack">
-          <div class="card">
-            <div class="card-header-row">
-              <h2>Camera QR Scanner</h2>
-              <span id="scannerStatus" class="pill pill-muted">Idle</span>
-            </div>
-            <p class="hint">Point a student QR pass at the camera to log movement automatically.</p>
+  <main class="main-container">
 
-            <div class="field">
-              <label for="scanActionType">Scan Action Mode</label>
-              <select id="scanActionType">
-                <option value="AUTO">AUTO (IN if outside, OUT if inside)</option>
-                <option value="IN">FORCE TIME IN</option>
-                <option value="OUT">FORCE TIME OUT</option>
-              </select>
-            </div>
+    <div id="tab-calendar" class="tab-content active">
 
-            <div class="toolbar">
-              <button type="button" id="btnStartScan" class="btn-primary">Start Camera</button>
-              <button type="button" id="btnStopScan" class="btn-secondary" disabled>Stop Camera</button>
-            </div>
-
-            <div id="qrReader" class="qr-reader"></div>
-            <div id="lastScanBox" class="scan-result hidden"></div>
-          </div>
-
-          <div class="card">
-            <h2>Manual Gate Log Entry</h2>
-            <div class="role-switch" role="group" aria-label="Role selector">
-              <button type="button" class="role-btn active" data-role="Student">Student</button>
-              <button type="button" class="role-btn" data-role="Faculty/Staff">Faculty/Staff</button>
-              <button type="button" class="role-btn" data-role="Visitor">Visitor</button>
-            </div>
-
-            <form id="gateForm">
-              <div class="field">
-                <label for="actionType">Action</label>
-                <select id="actionType">
-                  <option value="IN">TIME IN</option>
-                  <option value="OUT">TIME OUT</option>
-                </select>
-              </div>
-
-              <div class="field">
-                <label id="idLabel" for="personId">Student ID Number *</label>
-                <input type="text" id="personId" placeholder="e.g., 2025-11042" required />
-              </div>
-
-              <div class="field">
-                <label for="fullName">Full Name *</label>
-                <input type="text" id="fullName" placeholder="Last Name, First Name M.I." required />
-              </div>
-
-              <div id="studentField" class="field">
-                <label for="strandSection">Strand &amp; Section</label>
-                <input type="text" id="strandSection" placeholder="e.g., Grade 11 - ICT 1A" />
-              </div>
-
-              <div id="parentEmailField" class="field">
-                <label for="parentEmail">Parent / Guardian Email</label>
-                <input type="email" id="parentEmail" placeholder="parent@example.com" />
-              </div>
-
-              <div id="facultyField" class="field hidden">
-                <label for="department">Department / Office</label>
-                <input type="text" id="department" placeholder="e.g., SHS Computer Laboratory" />
-              </div>
-
-              <div id="visitorField" class="field hidden">
-                <label for="visitPurpose">Purpose of Visit</label>
-                <input type="text" id="visitPurpose" placeholder="e.g., Registrar Inquiry" />
-              </div>
-
-              <div class="field">
-                <label for="remarks">Remarks</label>
-                <input type="text" id="remarks" placeholder="Optional notes" />
-              </div>
-
-              <button type="submit" class="btn-primary">Record Gate Log</button>
-            </form>
-
-            <div class="quick-checkout">
-              <h3>Quick Time Out</h3>
-              <div class="row-inline">
-                <input type="text" id="quickOutInput" placeholder="Enter ID or name currently inside" />
-                <button type="button" id="quickOutBtn" class="btn-secondary">Time Out</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header-row">
-            <h2>Recent Gate Movements</h2>
-            <span id="insideCountPill" class="pill">0 Inside</span>
-          </div>
-          <div id="recentFeed" class="feed"></div>
+      <div class="filter-section">
+        <span class="filter-label"><i class="fa-solid fa-filter"></i> Filter by Org:</span>
+        <div class="filter-chips" id="orgFilterChips">
         </div>
       </div>
-    </section>
 
-    <section id="qrGenView" class="view">
-      <div class="grid-2 no-print">
-        <div class="card">
-          <h2>Generate Student QR Pass</h2>
-          <p class="hint">Fill out the student details below to generate a scannable QR pass and print it.</p>
+      <div class="dashboard-grid">
 
-          <form id="qrGenForm">
-            <div class="field">
-              <label for="qrStudentId">Student ID Number *</label>
-              <input type="text" id="qrStudentId" placeholder="e.g., 2025-11042" required />
+        <div class="calendar-wrapper">
+          <div class="calendar-header-toolbar">
+            <div class="view-switcher">
+              <button class="view-btn active" id="btn-month" onclick="changeView('month')">
+                <i class="fa-solid fa-calendar-days"></i> Month
+              </button>
+              <button class="view-btn" id="btn-week" onclick="changeView('week')">
+                <i class="fa-solid fa-calendar-week"></i> Week
+              </button>
+              <button class="view-btn" id="btn-list" onclick="changeView('list')">
+                <i class="fa-solid fa-list-ul"></i> List
+              </button>
             </div>
 
-            <div class="field">
-              <label for="qrFullName">Full Name *</label>
-              <input type="text" id="qrFullName" placeholder="Last Name, First Name M.I." required />
+            <div class="month-navigator">
+              <button class="nav-arrow" onclick="navigateMonth(-1)"><i class="fa-solid fa-chevron-left"></i></button>
+              <h2 id="calendarMonthYear">November 2026</h2>
+              <button class="nav-arrow" onclick="navigateMonth(1)"><i class="fa-solid fa-chevron-right"></i></button>
             </div>
 
-            <div class="field">
-              <label for="qrStrandSection">Strand &amp; Section *</label>
-              <input type="text" id="qrStrandSection" placeholder="e.g., Grade 11 - ICT 1A" required />
-            </div>
+            <button class="btn btn-primary" onclick="switchTab('events', event)">
+              View All Events &rarr;
+            </button>
+          </div>
 
-            <div class="field">
-              <label for="qrParentEmail">Parent / Guardian Email *</label>
-              <input type="email" id="qrParentEmail" placeholder="parent@example.com" required />
-            </div>
+          <div id="monthViewContainer" class="calendar-grid-container">
+          </div>
 
-            <div class="toolbar">
-              <button type="submit" class="btn-primary">Generate QR Pass</button>
-              <button type="button" id="btnPrintPass" class="btn-secondary" disabled>Print QR Pass</button>
+          <div id="weekViewContainer" class="calendar-week-container" style="display: none;">
+          </div>
+
+          <div id="listViewContainer" class="calendar-list-container" style="display: none;">
+          </div>
+        </div>
+
+        <aside class="sidebar">
+          <div class="sidebar-card">
+            <div class="sidebar-header">
+              <h3><i class="fa-solid fa-bullhorn"></i> Upcoming Events</h3>
             </div>
+            <div class="sidebar-body" id="upcomingEventsList">
+            </div>
+            <div class="sidebar-footer">
+              <button class="btn btn-outline" onclick="switchTab('events', event)">View All Events &rarr;</button>
+            </div>
+          </div>
+        </aside>
+
+      </div>
+    </div>
+
+    <div id="tab-events" class="tab-content">
+      <div class="section-header">
+        <h2><i class="fa-solid fa-calendar-check"></i> Complete Event Directory</h2>
+        <p>Browse all scheduled academic, cultural, sports, and student council activities.</p>
+      </div>
+      <div class="events-directory-grid" id="eventsDirectoryGrid">
+      </div>
+    </div>
+
+    <div id="tab-announcements" class="tab-content">
+      <div class="section-header">
+        <h2><i class="fa-solid fa-scroll"></i> Campus Announcements</h2>
+        <p>Official notices, schedule updates, and venue change updates.</p>
+      </div>
+      <div class="announcements-list" id="announcementsContainer">
+      </div>
+    </div>
+
+    <div id="tab-about" class="tab-content">
+      <div class="about-card">
+        <h2>About AU - Jose Rizal Campus School Activities Calendar</h2>
+        <p>The <strong>AU - Jose Rizal Campus School Activities Calendar</strong> is an interactive centralized hub designed for students, faculty, and administrative staff at Arellano University - Jose Rizal Campus. It keeps the entire Chiefs community updated with school events, organizational activities, and official notices.</p>
+
+        <h3 style="margin-top: 25px; color: var(--au-navy);"><i class="fa-solid fa-bullseye"></i> Key Features</h3>
+        <ul style="margin-top: 10px; line-height: 1.8; color: #4b5563; padding-left: 20px;">
+          <li><strong>Interactive Monthly, Weekly, and List Views:</strong> Seamlessly switch between different calendar perspectives.</li>
+          <li><strong>Organization Filters:</strong> Filter events hosted by SSC, ICT Club, Red Cross, Sports Dev, and more.</li>
+          <li><strong>Real-time Announcements:</strong> Stay updated on venue changes, postponements, and schedule alterations.</li>
+          <li><strong>Admin Portal:</strong> Authorized moderators can post and manage campus schedules efficiently.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="adminPanel" class="admin-panel" style="display: none;">
+      <div class="admin-header">
+        <h3><i class="fa-solid fa-user-shield"></i> Administrator Control Center</h3>
+        <button class="btn btn-outline" style="border-color: #fff; color: #fff;" onclick="logoutAdmin()">Logout Admin</button>
+      </div>
+
+      <div class="admin-grid">
+
+        <div class="admin-form-card">
+          <h4><i class="fa-solid fa-plus-circle"></i> Create New Event</h4>
+          <form id="createEventForm" onsubmit="handleCreateEvent(event)">
+            <div class="form-group">
+              <label for="evTitle">Event Name</label>
+              <input type="text" id="evTitle" required placeholder="e.g. Science Fair 2025">
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="evDate">Date</label>
+                <input type="date" id="evDate" required>
+              </div>
+              <div class="form-group">
+                <label for="evTime">Time</label>
+                <input type="text" id="evTime" placeholder="9:00 AM - 12:00 PM" required>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="evVenue">Venue</label>
+                <input type="text" id="evVenue" placeholder="AU - Jose Rizal Campus Gymnasium" required>
+              </div>
+              <div class="form-group">
+                <label for="evOrg">Organizer</label>
+                <select id="evOrg" required>
+                  <option value="SSC">Supreme Student Council (SSC)</option>
+                  <option value="ICT">ICT Club</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="evLogoFile">Org Logo File (Optional)</label>
+                <input type="file" id="evLogoFile" accept="image/*">
+              </div>
+              <div class="form-group">
+                <label for="evLogoUrl">Or Logo Image URL / Path</label>
+                <input type="text" id="evLogoUrl" placeholder="e.g. images/ssc-logo.png">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="evDesc">Short Description</label>
+              <textarea id="evDesc" rows="2" placeholder="Brief outline of the event..."></textarea>
+            </div>
+            <div class="form-group">
+              <label for="evParticipants">Participants</label>
+              <input type="text" id="evParticipants" value="Open to all AU - Jose Rizal Campus Senior High & College Students" placeholder="e.g., Open to all AU - Jose Rizal Campus Senior High & College Students">
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="evRequirements">Requirements</label>
+                <input type="text" id="evRequirements" value="Valid AU Student ID" placeholder="e.g., Valid AU Student ID">
+              </div>
+              <div class="form-group">
+                <label for="evContact">Contact Person</label>
+                <input type="text" id="evContact" value="Student Affairs Office (sao@arellano.edu.ph)" placeholder="e.g., Student Affairs Office (sao@arellano.edu.ph)">
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;"><i class="fa-solid fa-cloud-arrow-up"></i> Publish Event</button>
           </form>
         </div>
 
-        <div class="card pass-preview-card">
-          <h2>Printable Pass Preview</h2>
-          <div id="printablePass" class="pass-sheet">
-            <div class="pass-header">
-              <span class="pass-school">AU-JRC GATE PASS</span>
-              <span id="passIdBadge" class="pass-id">NO ID</span>
+        <div class="admin-form-card">
+          <h4><i class="fa-solid fa-bullhorn"></i> Post Announcement</h4>
+          <form id="createAnnouncementForm" onsubmit="handleCreateAnnouncement(event)">
+            <div class="form-group">
+              <label for="ancTitle">Title</label>
+              <input type="text" id="ancTitle" required placeholder="e.g. Venue Change Notice">
             </div>
-            <div id="qrCodeBox" class="qr-code-box">
-              <p class="hint">Generate a pass to display QR code.</p>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="ancDate">Date</label>
+                <input type="date" id="ancDate" required>
+              </div>
+              <div class="form-group">
+                <label for="ancBadge">Category Badge</label>
+                <select id="ancBadge">
+                  <option value="Important">Important</option>
+                  <option value="Urgent">Urgent</option>
+                  <option value="Notice">Notice</option>
+                  <option value="Update">Update</option>
+                </select>
+              </div>
             </div>
-            <div class="pass-meta">
-              <div id="passNameText" class="pass-name">Student Name</div>
-              <div id="passSectionText" class="pass-sub">Strand &amp; Section</div>
-              <div id="passEmailText" class="pass-email">Parent Email: ---</div>
+            <div class="form-group">
+              <label for="ancContent">Announcement Details</label>
+              <textarea id="ancContent" rows="3" required placeholder="Write update text here..."></textarea>
             </div>
-          </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;"><i class="fa-solid fa-paper-plane"></i> Post Announcement</button>
+          </form>
         </div>
       </div>
-    </section>
+    </div>
 
-    <section id="adminView" class="view no-print">
-      <div id="adminLoginCard" class="card login-card">
-        <h2>Admin Sign In</h2>
-        <form id="adminLoginForm">
-          <div class="field">
-            <label for="adminUser">Username</label>
-            <input type="text" id="adminUser" required />
-          </div>
-          <div class="field">
-            <label for="adminPass">Password</label>
-            <input type="password" id="adminPass" required />
-          </div>
-          <p id="adminLoginError" class="error-text hidden">Invalid username or password.</p>
-          <button type="submit" class="btn-primary">Sign In</button>
-        </form>
-      </div>
-
-      <div id="adminDashboard" class="hidden">
-        <div class="toolbar">
-          <button type="button" id="btnSeedDemo" class="btn-secondary">Restore Demo Logs</button>
-          <button type="button" id="btnExportCsv" class="btn-secondary">Export CSV</button>
-          <button type="button" id="adminLogoutBtn" class="btn-danger">Sign Out</button>
-        </div>
-
-        <div class="stats-grid">
-          <div class="stat-card">
-            <span>Currently Inside</span>
-            <strong id="statInside">0</strong>
-          </div>
-          <div class="stat-card">
-            <span>Students Today</span>
-            <strong id="statStudents">0</strong>
-          </div>
-          <div class="stat-card">
-            <span>Visitors Today</span>
-            <strong id="statVisitors">0</strong>
-          </div>
-          <div class="stat-card">
-            <span>Total Logs</span>
-            <strong id="statTotal">0</strong>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="filters">
-            <input type="search" id="filterSearch" placeholder="Search ID, name, details, remarks..." />
-            <select id="filterRole">
-              <option value="ALL">All Roles</option>
-              <option value="Student">Student</option>
-              <option value="Faculty/Staff">Faculty/Staff</option>
-              <option value="Visitor">Visitor</option>
-            </select>
-            <select id="filterStatus">
-              <option value="ALL">All Statuses</option>
-              <option value="INSIDE">INSIDE</option>
-              <option value="OUT">OUT</option>
-            </select>
-            <input type="date" id="filterDate" />
-            <button type="button" id="btnClearFilters" class="btn-secondary">Clear</button>
-          </div>
-
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>ID</th>
-                  <th>Name</th>
-                  <th>Role</th>
-                  <th>Details</th>
-                  <th>Time In</th>
-                  <th>Time Out</th>
-                  <th>Status</th>
-                  <th>Remarks</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="adminTableBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </section>
   </main>
 
-  <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
+  <footer class="footer">
+    <div class="footer-slogan">One AU. One Community.</div>
+    <div class="social-links">
+      <a href="#"><i class="fa-brands fa-facebook-f"></i></a>
+      <a href="#"><i class="fa-brands fa-instagram"></i></a>
+      <a href="#"><i class="fa-brands fa-youtube"></i></a>
+      <a href="#"><i class="fa-solid fa-globe"></i></a>
+    </div>
+  </footer>
+
+  <div id="eventModal" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-org-badge">
+          <div class="org-icon-badge" id="mOrgBadge"><i class="fa-solid fa-users"></i></div>
+          <div>
+            <h3 id="mTitle">Event Title</h3>
+            <span id="mOrgName" style="font-size: 0.85rem; color: #6b7280;">Organizer Name</span>
+          </div>
+        </div>
+        <button class="modal-close" onclick="closeModal('eventModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="detail-row">
+          <i class="fa-solid fa-calendar-day"></i>
+          <div><strong>Date:</strong> <span id="mDate">April 10, 2025</span></div>
+        </div>
+        <div class="detail-row">
+          <i class="fa-solid fa-clock"></i>
+          <div><strong>Time:</strong> <span id="mTime">9:00 AM - 12:00 PM</span></div>
+        </div>
+        <div class="detail-row">
+          <i class="fa-solid fa-location-dot"></i>
+          <div><strong>Venue:</strong> <span id="mVenue">AU - Jose Rizal Campus Auditorium</span></div>
+        </div>
+        <hr style="margin: 15px 0; border: none; border-top: 1px solid #e5e7eb;">
+        <p id="mDesc" style="color: #4b5563; line-height: 1.6;">Event description goes here...</p>
+
+        <div style="margin-top: 15px; background: #f8fafc; padding: 12px; border-radius: 6px; font-size: 0.88rem;">
+          <p><strong><i class="fa-solid fa-user-check"></i> Participants:</strong> <span id="mParticipants">Open to all AU - Jose Rizal Campus Senior High & College Students</span></p>
+          <p style="margin-top: 5px;"><strong><i class="fa-solid fa-id-card"></i> Requirements:</strong> <span id="mRequirements">Valid AU Student ID</span></p>
+          <p style="margin-top: 5px;"><strong><i class="fa-solid fa-phone"></i> Contact Person:</strong> <span id="mContact">Student Affairs Office (sao@arellano.edu.ph)</span></p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('eventModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loginModal" class="modal-overlay">
+    <div class="modal-card" style="max-width: 400px;">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-lock"></i> Admin Login</h3>
+        <button class="modal-close" onclick="closeModal('loginModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="loginForm" onsubmit="handleLoginSubmit(event)">
+          <div class="form-group">
+            <label for="loginUser">Username</label>
+            <input type="text" id="loginUser" value="admin" required>
+          </div>
+          <div class="form-group">
+            <label for="loginPass">Password</label>
+            <input type="password" id="loginPass" value="au1938" required>
+          </div>
+          <p style="font-size: 0.78rem; color: #6b7280; margin-bottom: 12px;">Demo Login: <code>admin</code> / <code>au1938</code></p>
+          <button type="submit" class="btn btn-primary" style="width: 100%;">Authenticate</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="app.js"></script>
 </body>
 </html>
