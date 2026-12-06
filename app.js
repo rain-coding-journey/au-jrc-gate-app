@@ -9,7 +9,7 @@
 
   const EMAILJS_CONFIG = {
     publicKey: 'mCxT33DoaVtGpxTMe',
-    serviceId: 'service_8sqan6f',
+    serviceId: 'service_o8cch7q',
     templateId: 'template_l7cyclg'
   };
 
