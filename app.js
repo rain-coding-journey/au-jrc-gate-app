@@ -10,7 +10,7 @@
   const EMAILJS_CONFIG = {
     publicKey: 'mCxT33DoaVtGpxTMe',
     serviceId: 'service_8sqan6f',
-    templateId: 'template_6uxm9cn'
+    templateId: 'template_l7cyclg'
   };
 
   let currentRole = 'Student';
