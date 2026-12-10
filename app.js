@@ -4,9 +4,9 @@ const SUPABASE_CONFIG = {
 };
 
 const EMAILJS_CONFIG = {
-  publicKey: 'YOUR_EMAILJS_PUBLIC_KEY',
+  publicKey: 'service_jepv5pr',
   serviceId: 'service_8sqan6f',
-  templateId: 'YOUR_EMAILJS_TEMPLATE_ID'
+  templateId: 'template_l7cyclg'
 };
 
 const ADMIN_CREDENTIALS = {
