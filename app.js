@@ -56,7 +56,7 @@ function formatManilaTime(isoOrDate = new Date()) {
   }).format(d);
 }
 
-function showToast(message) {
+function showToast(message, durationMs = 4500) {
   const banner = document.getElementById('toastBanner');
   if (!banner) return;
   banner.textContent = message;
@@ -64,7 +64,7 @@ function showToast(message) {
   clearTimeout(showToast._timer);
   showToast._timer = setTimeout(() => {
     banner.classList.add('hidden');
-  }, 4000);
+  }, durationMs);
 }
 
 function saveLocalState() {
@@ -283,7 +283,9 @@ function autofillStudentById() {
 }
 
 async function sendParentNotification({ entry, actionType, timestamp }) {
-  if (entry.role !== 'Student' || !entry.parentEmail) return;
+  if (entry.role !== 'Student' || !entry.parentEmail) {
+    return { sent: false, reason: 'no-email' };
+  }
   if (
     !window.emailjs ||
     !EMAILJS_CONFIG.publicKey ||
@@ -291,7 +293,7 @@ async function sendParentNotification({ entry, actionType, timestamp }) {
     !EMAILJS_CONFIG.templateId ||
     EMAILJS_CONFIG.templateId.startsWith('YOUR_')
   ) {
-    return;
+    return { sent: false, reason: 'unconfigured' };
   }
 
   try {
@@ -310,11 +312,31 @@ async function sendParentNotification({ entry, actionType, timestamp }) {
       },
       EMAILJS_CONFIG.publicKey
     );
-    showToast(`Parent notified (${entry.parentEmail}) for ${entry.fullName}`);
+    return { sent: true, email: entry.parentEmail };
   } catch (err) {
     console.error('EmailJS send failed:', err);
-    showToast(`Logged ${entry.fullName}, but email notification failed.`);
+    return { sent: false, reason: 'error', error: err };
   }
+}
+
+function announceGateOutcome(entry, actionType, emailResult) {
+  if (emailResult?.sent) {
+    showToast(
+      `TIME ${actionType} recorded for ${entry.fullName} — Successfully sent email to parent (${emailResult.email}).`,
+      5500
+    );
+    return;
+  }
+
+  if (entry.role === 'Student' && entry.parentEmail && emailResult?.reason === 'error') {
+    showToast(
+      `TIME ${actionType} recorded for ${entry.fullName}, but failed to send email to parent.`,
+      5500
+    );
+    return;
+  }
+
+  showToast(`TIME ${actionType} recorded for ${entry.fullName} (${entry.personId})`);
 }
 
 async function processGateAction(payload) {
@@ -358,8 +380,12 @@ async function processGateAction(payload) {
       saveLocalState();
       renderAll();
       await upsertLogToSupabase(updated);
-      await sendParentNotification({ entry: updated, actionType: 'OUT', timestamp: nowIso });
-      showToast(`TIME OUT recorded for ${updated.fullName} (${updated.personId})`);
+      const emailResult = await sendParentNotification({
+        entry: updated,
+        actionType: 'OUT',
+        timestamp: nowIso
+      });
+      announceGateOutcome(updated, 'OUT', emailResult);
       return updated;
     }
   }
@@ -382,8 +408,12 @@ async function processGateAction(payload) {
   saveLocalState();
   renderAll();
   await upsertLogToSupabase(entry);
-  await sendParentNotification({ entry, actionType, timestamp: nowIso });
-  showToast(`TIME ${actionType} recorded for ${entry.fullName} (${entry.personId})`);
+  const emailResult = await sendParentNotification({
+    entry,
+    actionType,
+    timestamp: nowIso
+  });
+  announceGateOutcome(entry, actionType, emailResult);
   return entry;
 }
 
@@ -400,8 +430,16 @@ async function timeOutEntryById(logId) {
   saveLocalState();
   renderAll();
   await upsertLogToSupabase(updated);
-  await sendParentNotification({ entry: updated, actionType: 'OUT', timestamp: nowIso });
-  showToast(`Timed out ${updated.fullName}`);
+  const emailResult = await sendParentNotification({
+    entry: updated,
+    actionType: 'OUT',
+    timestamp: nowIso
+  });
+  if (emailResult?.sent) {
+    showToast(`Timed out ${updated.fullName} — Successfully sent email to parent (${emailResult.email}).`, 5500);
+  } else {
+    showToast(`Timed out ${updated.fullName}`);
+  }
 }
 
 async function deleteLogEntryById(logId) {
